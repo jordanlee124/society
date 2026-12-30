@@ -2,7 +2,7 @@
 
 [Project index](../../README.md) · [Roadmap](../roadmap.md) · [Primary phase](../phases/01-world.md)
 
-Build a world that explains where people settle, which goods they produce and how easily they can reach each other.
+Use the [shared scale and integer units](../simulation-contract.md). Build a world that explains where people settle, which goods they produce and how easily they can reach each other.
 
 ## Generation order
 

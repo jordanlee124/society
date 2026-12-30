@@ -15,8 +15,8 @@ Requires phase 3. This phase completes the proposed [v0.1 scope](../v0.1.md).
   - **Verify** — Compare local prices and verify a distant market cannot consume source stock directly.
 
 - [ ] **P4.2 — Freight and routes** (after P4.1)
-  - Add carts, loading, transit, unloading, costs, capacity and rerouting.
-  - **Verify** — Interrupt a journey and reconcile cargo after save and resume.
+  - Implement the [cart recipe and cargo limits](../systems/production.md), render loaded and stopped carts using recorded paths, and add loading, transit, unloading, costs, capacity and rerouting.
+  - **Verify** — Inspect a halted cart and compare warm and cold route caches. Interrupt a journey and reconcile cargo after save and resume.
 
 - [ ] **P4.3 — Merchant decisions** (after P4.2)
   - Select expected profitable trips. Buy, carry, offer, sell and report realised profit and unsold goods.

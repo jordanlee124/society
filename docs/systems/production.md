@@ -33,3 +33,14 @@ Extend crops to barley, vegetables and fruit. Add livestock, horses, meat, chees
 ## Checks
 
 Run a batch with exactly enough inputs and a second competing order. Only the funded and supplied order can start. Save halfway through, reload and verify output appears once. Remove charcoal and verify iron output stalls when existing fuel is exhausted. The inspector should identify the missing input, blocked quantity and waiting jobs.
+
+## Traceability and equipment
+
+**P3.2** assigns immutable lot IDs to harvests and recipe outputs. Each receipt names its input lots and quantities, producer, tick, work order and output lots. Preserve links through splits, transfers, merges and consumption. Consume oldest available lots first, breaking equal ages by lot ID. For a mixed batch expose all contributing harvests and recorded input shares. Keep a compact lineage index after routine ledger summaries. Test two harvests mixed into flour, split across two bakeries and consumed after a save. No input quantity may be spent twice.
+
+| Task | Producer | First proposed recipe | Result |
+| --- | --- | --- | --- |
+| P4.2 | Builder at a cart depot | 6 planks, 2 iron bars, 8 labour hours | One durable handcart with a 100 kg payload limit |
+| P6.1 | Smith at a smithy | 1 plank, 1 iron bar, 4 labour hours | One spear issued to one recruit |
+
+Register equipment as assets. Record ownership, availability, issue and return. P4.2 defines per-unit cargo masses for countable goods. Test missing inputs and allocation of one asset to two users. Future equipment types need supply definitions before campaigns may require them.

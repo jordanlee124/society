@@ -12,6 +12,7 @@ These conventions apply to the whole repository. The player observes a world dri
 ## Implementation
 
 - Keep simulation logic in a standalone C# library. Godot and the headless runner consume the same simulation. Presentation cannot advance the world independently.
+- Follow [simulation rules](docs/simulation-contract.md) for world state and [view contracts](docs/view-contract.md) for host integration. From P1.6 onward, include persistence and fresh-process replay in every task introducing authoritative state.
 - Use simulation time, stable IDs, deterministic ordering and seeded randomness. Persist all state required to resume exactly. Keep the camera and frame rate out of decisions.
 - Use explicit units. Record where cash, goods and people come from and go. Separate cargo reservations from available stock. Explain major events using actual state changes.
 - Keep changes within the requested task. Avoid speculative dependencies, unrelated rewrites and edits to other agents' files.

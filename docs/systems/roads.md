@@ -10,7 +10,7 @@ Derive roads from actual journeys. Founders must be able to walk over suitable o
 - Track completed movement along segments, including use by residents, goods and armies. Decay recent traffic estimates. Repeated foot traffic can establish a path and lower future travel costs.
 - Compare the time saved by grading, paving or bridging against materials, labour, upkeep and available funds. An improvement is a construction project with a completion date.
 - Expose busy frontage to [building placement](settlements.md). Congestion and costs can favour new crossings. Low use and inadequate maintenance can degrade a road.
-- Invalidate affected routes when a bridge opens, floods or collapses. Reroute from actual position, wait or return. Use the same travel costs for [merchant decisions](trade.md) and physical trips.
+- Apply the [route cache rules](../architecture.md). Invalidate affected routes when a bridge opens, floods or collapses. Reroute from actual position, wait or return. Use the same travel costs for [merchant decisions](trade.md) and physical trips.
 
 ## Checks
 

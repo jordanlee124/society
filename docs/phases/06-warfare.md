@@ -11,7 +11,7 @@ Requires phase 5. Integrate campaigns with existing production, population, dipl
 ## Tasks
 
 - [ ] **P6.1 — War aims and mobilisation** (after P5.5)
-  - Evaluate disputes, alternatives and costs. Recruit eligible people, assign leaders, suspend civilian shifts and requisition available equipment.
+  - Add the [smithy spear recipe](../systems/production.md) and issue records. Evaluate disputes, alternatives and costs. Recruit eligible people, assign leaders, suspend civilian shifts and requisition available equipment.
   - **Verify** — Compare output before and after a levy. Prevent duplicate recruits and unfunded purchases.
 
 - [ ] **P6.2 — Supply and campaigning** (after P6.1)

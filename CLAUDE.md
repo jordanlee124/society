@@ -2,7 +2,7 @@
 
 @AGENTS.md
 
-Use the [coordination guide](docs/workflow.md) for work involving subagents. The main conversation owns the task plan, shared interfaces, integration and final verification. For a small task, work directly.
+Use the [coordination guide](docs/workflow.md) for work involving subagents. The main conversation owns the headless runner, the task plan, shared interfaces, integration and final verification. For a small task, work directly.
 
 Project agents live in [.claude/agents](.claude/agents/). Use `society-simulation` for world rules, `society-client` for Godot, `society-tests` for independent fixtures and `society-review` for read-only review.
 

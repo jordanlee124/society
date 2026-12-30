@@ -16,6 +16,8 @@ Each phase links to its own checklist. Task IDs remain stable across branches an
 
 Phases 1–4 lead to the first playable release. Put basic history, save continuity and inspection into each phase as systems appear. Phase 7 deepens them. Use the [testing plan](testing.md) at every milestone.
 
+P1.2 is split into [simulation rules](simulation-contract.md) and [view contracts](view-contract.md). Use P1.2a then P1.2b in new handoffs. P1.3 and P1.5 can then proceed side by side. In phase 2, P2.4 precedes P2.3 because delivery requires movement. Follow dependencies over numerical order.
+
 ## Beyond the roadmap
 
 - Expand production and transport into mechanisation, railways, global shipping, industrial revolutions and international finance.

@@ -10,6 +10,8 @@ Watch a riverside hamlet grow into a trading capital, then follow a loaf of brea
 2. Pick a task from the [roadmap](docs/roadmap.md). Begin with [P1.1 — project skeleton](docs/phases/01-world.md).
 3. Check the [architecture](docs/architecture.md), [verification plan](docs/testing.md) and [collaboration guide](docs/workflow.md).
 
+The proposed [simulation rules](docs/simulation-contract.md) and [view contract](docs/view-contract.md) define the choices to review before parallel implementation.
+
 ## Simulation design
 
 | Area | Specifications |
@@ -28,4 +30,4 @@ Watch a riverside hamlet grow into a trading capital, then follow a loaf of brea
 
 Give each worker one task ID at a time. Try this first prompt in either tool.
 
-> Implement P1.1 from docs/phases/01-world.md. Read the shared instructions and check the available .NET and Godot versions first. Build and test the smallest working project skeleton, document the commands you verified, and leave P1.2 for a separate change.
+> Implement P1.1 from docs/phases/01-world.md. Read the shared instructions and check the available .NET and Godot versions first. Build and test the smallest working project skeleton, document the commands you verified, and leave P1.2a and P1.2b for later changes.

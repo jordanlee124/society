@@ -6,7 +6,7 @@ Climate affects both livelihoods and the landscape left for later generations.
 
 ## Seasonal loop
 
-Maintain long-term climate per cell and current seasonal conditions per region. Derive weather from time, location and a separate seeded stream. Track soil moisture and growing degree or season progress. Apply planting, tending and harvest windows. A crop failure must have a recorded input such as insufficient moisture, frost or missed labour.
+Maintain long-term climate per cell and current seasonal conditions per region. Derive weather from time, location and the [keyed weather domain](../simulation-contract.md). Track soil moisture and growing degree or season progress. Apply planting, tending and harvest windows. A crop failure must have a recorded input such as insufficient moisture, frost or missed labour.
 
 Start with seasonal yields and woodland. Deduct actual harvests from standing timber. Regrow towards a local carrying capacity only on land still capable of supporting trees. Mines deplete accessible deposits. Record extraction and regrowth separately.
 

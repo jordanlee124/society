@@ -27,8 +27,8 @@ The full milestone builds on phase 6. Individual research tasks can use the earl
   - **Verify** — Trace a transition and reconcile membership, treasury, treaties and claims.
 
 - [ ] **P7.5 — Credit and wider trade** (after P7.1, P5.5, P7.2)
-  - Develop lending, repayment and default, then ports, shipping, overseas trade and investment in mechanisation in separate increments.
-  - **Verify** — Balance a loan through default. Follow cargo through a port transfer. Compare mechanised and manual output.
+  - Develop lending, repayment and default, then ports, shipping, overseas trade and investment in shipping in separate increments.
+  - **Verify** — Balance a loan through default. Follow cargo through a port transfer. Compare shipping costs and cargo losses with overland routes.
 
 - [ ] **P7.6 — Historical exploration** (after P7.3, P7.4, P7.5)
   - Add long-run historical queries, family trees, timelines and settlement biographies. Profile storage, replay and historical maps.

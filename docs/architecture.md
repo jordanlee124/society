@@ -9,7 +9,7 @@ The proposed stack is **Godot 4 .NET with C#**. Choose and record compatible God
 ```text
 src/
   Society.Simulation/    standalone C# library
-    Core/                IDs, clock, random streams, scheduling, snapshots
+    Core/                IDs, clock, keyed draws, scheduling, views and saves
     World/ Geography/    terrain, water, climate, natural resources
     Population/ Households/ Employment/
     Economy/ Production/ Trade/
@@ -41,30 +41,19 @@ Agree on concrete types per task. These boundaries keep work divisible.
 | History | Event ID, time, location, actors, causes and measured changes | Domain emits, history stores |
 | Storage | Versioned state and metadata → validated resume or clear error | Persistence adapter |
 
-Use cell coordinates for terrain. Keep building footprints and road geometry precise enough for freeform placement. Define world distance, tick duration, mass, food portions and the smallest currency unit before exchanging numeric fields. Keep money in integer minor units. Define rounding and remainder ownership for divisible transactions.
+## Shared decisions before parallel work
 
-## Advancing time
+- [P1.2a · Simulation rules and replay](simulation-contract.md) defines scale, units, IDs, the calendar, resolution order, keyed draws and canonical comparisons.
+- [P1.2b · Read-only world view](view-contract.md) defines the host loop, threading, fixture, map controls and motion data. The coordinator owns both contracts and the headless runner.
+- [Parallel work exercise](workflow.md) describes how to check that separate workers can safely integrate against the shared contracts.
 
-Use an integer simulation tick, initially one hour. Decide calendar lengths and day boundaries once in P1.2. Speed controls request more ticks. The renderer interpolates completed snapshots.
+## Storage and routes
 
-| Cadence | Responsibilities |
-| --- | --- |
-| Frame | Draw, interpolate, accept input |
-| Hour | Travel and local activity |
-| Day | Deliveries, production, consumption and health |
-| Week | Prices, job matching and dispatch decisions |
-| Month | Construction planning, migration and public budgets |
-| Season | Weather, planting and harvest |
-| Year | Demographic summaries and major political reviews |
+Commit at tick boundaries. Store a versioned, compressed WorldSave with the complete authoritative state defined in P1.2a. Validate integrity, versions and content before replacing a live world. Write to a temporary file in the same directory, flush, then atomically replace the prior save. Retain a recoverable prior generation. Migrate explicitly or return a clear incompatibility error.
 
-At a boundary, publish due arrivals first. Apply seasonal changes and due production before consumption. Then settle weekly, monthly and annual decisions in that order when due. Reserve inputs when accepting an order. Work begins on the next eligible tick. Record results before exposing the snapshot. Keep scheduler order explicit and test coincident boundaries.
+Store chosen itineraries, progress, reservations and scheduled reroutes. Route lookup caches are disposable. Key them by endpoints, mode, load, network and cost revisions and all other route inputs. Apply the same stable path tie break on cache hit or miss. Invalidate after cost or topology changes. Compare warm, cold and disabled caches across a reload and a bridge closure.
 
-## Determinism and storage
-
-- Use stable IDs, deterministic tie breaks and named seeded streams for independent domains. Store stream positions and next IDs. Avoid relying on dictionary iteration, thread timing or runtime-specific hash ordering.
-- Store the seed, rules version, current tick, entities, pending commands, reservations, work in progress, travelling loads, history cursor and random state in versioned compressed snapshots as those features arrive.
-- Save at committed boundaries. Validate before replacing a live world. Either migrate old versions explicitly or explain incompatibility. Derived caches can be rebuilt if replay agrees.
-- Start history with append-only records. SQLite is a candidate for searchable long histories. Tie a history branch to its save and cursor so loading an earlier save cannot leak later events.
+Start history with append-only records. SQLite is a candidate for searchable histories. Tie each save to its history prefix and cursor so loading an earlier save cannot leak later events.
 
 ## Scale
 
