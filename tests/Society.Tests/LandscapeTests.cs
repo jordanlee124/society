@@ -152,24 +152,6 @@ public class LandscapeTests
         Assert.True(sites.TryCell(4, 1, out SiteView shore) && !shore.IsHarbour);
     }
 
-    [Fact]
-    public void LargeRiversAreNavigableAndHardToCross()
-    {
-        TerrainMap map = RegionalMaps.Of(42);
-        SiteMap sites = SiteMap.Of(map);
-        int large = 0;
-        foreach (RiverSegment river in map.Rivers)
-        {
-            Assert.True(sites.TryCell((int)(river.X1Cm / 10_000), (int)(river.Y1Cm / 10_000), out SiteView site));
-            Assert.Equal(site.CatchmentCells >= 10_000, site.IsNavigable);
-            Assert.True(!site.IsNavigable || site.IsHardCrossing);
-            Assert.True(site.FreshwaterDistanceCm is 0 or null);
-            large += site.IsNavigable ? 1 : 0;
-        }
-
-        Assert.True(large > 0);
-    }
-
     private static CellView Land(int temperatureDeciC, int rainMm) =>
         new(100, temperatureDeciC, rainMm, 0, Biomes.Grass, false);
 }

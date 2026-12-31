@@ -78,8 +78,8 @@ public class DrainageTests
 
         Assert.Equal([101, 100, 99], [drainage.Catchments[1], drainage.Catchments[4], drainage.Catchments[7]]);
         Assert.Equal(
-            [new RiverSegment(15_000, 5_000, 15_000, 0), new RiverSegment(15_000, 15_000, 15_000, 5_000)],
-            Landscape.Resolve(0, map).Rivers);
+            [(15_000, 5_000, 15_000, 0), (15_000, 15_000, 15_000, 5_000)],
+            Landscape.Resolve(0, map).Rivers.Select(r => (r.X1Cm, r.Y1Cm, r.X2Cm, r.Y2Cm)));
     }
 
     [Theory]

@@ -6,7 +6,7 @@ namespace Society.Tests;
 public class SmokeTests
 {
     [Fact]
-    public void LibraryReportsItsRulesVersion() => Assert.Equal(2, SimulationInfo.RulesVersion);
+    public void LibraryReportsItsRulesVersion() => Assert.Equal(3, SimulationInfo.RulesVersion);
 
     [Fact]
     public void LibraryHasNoGodotReference() =>

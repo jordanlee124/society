@@ -142,7 +142,7 @@ internal static class LandShaper
                 continue;
             }
 
-            long wear = grid.Wear[index] * (long)SquareRoot(256L * flow.Catchments[index]) / 16;
+            long wear = grid.Wear[index] * IntegerMath.SquareRoot(256L * flow.Catchments[index]) / 16;
             // Hard rock holds steeper faces.
             long slide = slideCm * 2L * Wear / (Wear + grid.Wear[index]);
             if (index % grid.Width != parent % grid.Width && index / grid.Width != parent / grid.Width)
@@ -202,20 +202,6 @@ internal static class LandShaper
         }
 
         return heights;
-    }
-
-    private static int SquareRoot(long value)
-    {
-        long root = 0;
-        for (long bit = 1L << 20; bit > 0; bit >>= 1)
-        {
-            if ((root + bit) * (root + bit) <= value)
-            {
-                root += bit;
-            }
-        }
-
-        return (int)root;
     }
 
     /// <param name="SeaDepthCm">Zero on land.</param>

@@ -135,7 +135,7 @@ public class TerrainGeneratorTests
     [Fact]
     public void SummaryIsCanonical() =>
         Assert.Equal(
-            """{"annualRainMm":[650,920],"biomeCells":{"forest":1,"grass":1,"lake":1,"rock":1},"deposits":{},"elevationCm":[500,4000],"fertilityPpm":[0,800000],"riverSegments":1,"slopePpm":[70000,350000],"temperatureDeciC":[125,170]}""",
+            """{"annualRainMm":[650,920],"biomeCells":{"forest":1,"grass":1,"lake":1,"rock":1},"deposits":{},"elevationCm":[500,4000],"fertilityPpm":[0,800000],"riverSegments":{"dryBed":0,"permanent":1,"seasonal":0},"slopePpm":[70000,350000],"temperatureDeciC":[125,170]}""",
             Encoding.UTF8.GetString(TerrainSummary.Encode(WorldFixtures.CreateTinyWorld().Terrain)));
 
     [Fact]

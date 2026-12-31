@@ -61,7 +61,16 @@ public sealed class TerrainMap
             }
         }
 
-        return new TerrainMap(widthCells, heightCells, 0, all, [.. rivers ?? []], seams);
+        ImmutableArray<RiverSegment> channels = [.. rivers ?? []];
+        foreach (RiverSegment river in channels)
+        {
+            if (river.DryFlowLps < 0 || river.DryFlowLps > river.MeanFlowLps)
+            {
+                throw new ArgumentException($"{river} needs a dry flow from zero to its mean flow.", nameof(rivers));
+            }
+        }
+
+        return new TerrainMap(widthCells, heightCells, 0, all, channels, seams);
     }
 
     /// <summary>Uniform dry grass, for tests that need no geography.</summary>

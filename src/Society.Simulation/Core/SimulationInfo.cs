@@ -5,7 +5,8 @@ public static class SimulationInfo
 {
     /// <summary>
     /// Bump, with a documented reason, whenever a change affects replay. Version 2 is P1.4: the same seed now
-    /// generates eroded land with lakes, rivers, soil, biomes and deposits.
+    /// generates eroded land with lakes, rivers, soil, biomes and deposits. Version 3 makes rivers depend on
+    /// climate, which also changes fertility and biomes beside them.
     /// </summary>
-    public static int RulesVersion => 2;
+    public static int RulesVersion => 3;
 }

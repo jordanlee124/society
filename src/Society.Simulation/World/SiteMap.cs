@@ -1,23 +1,62 @@
 namespace Society.Simulation;
 
+/// <summary>What a traveller on foot meets in a cell with a river.</summary>
+public enum RiverCrossing
+{
+    /// <summary>No river, or only a dry bed.</summary>
+    None,
+
+    /// <summary>Flowing water that can be waded.</summary>
+    Ford,
+
+    /// <summary>Too wide or too steep to wade. Needs a bridge or boat.</summary>
+    Hard,
+}
+
+/// <summary>
+/// How well a cell suits a settlement, judged on geography alone. Each part runs from zero to one million.
+/// Founders add their own priorities, occupied land and threats.
+/// </summary>
+/// <param name="WaterPpm">Falls from full at reliable fresh water to zero 2 km away. Seasonal water does not count.</param>
+/// <param name="FoodPpm">Soil fertility.</param>
+/// <param name="GroundPpm">Falls from full on slopes of 2% to zero at 15%.</param>
+/// <param name="TradePpm">Falls from full at a navigable river or harbour to zero 5 km away.</param>
+/// <param name="FloodRiskPpm">Full on a floodplain. Counts against the site.</param>
+public readonly record struct SiteScore(int WaterPpm, int FoodPpm, int GroundPpm, int TradePpm, int FloodRiskPpm)
+{
+    /// <summary>Whether the cell has reliable water within 2 km and ground that can be built on.</summary>
+    public bool IsSuitable => WaterPpm > 0 && GroundPpm > 0;
+
+    /// <summary>Weighted total, or zero for an unsuitable cell.</summary>
+    public int TotalPpm => IsSuitable
+        ? (int)Math.Max(0, (30L * WaterPpm + 30L * FoodPpm + 20L * GroundPpm + 20L * TradePpm - 15L * FloodRiskPpm) / 100)
+        : 0;
+}
+
 /// <summary>What one cell offers a settlement, route or workplace.</summary>
-/// <param name="CatchmentCells">Land cells draining through this one, a proxy for river flow. 100 make a river.</param>
+/// <param name="CatchmentCells">Land cells draining through this one.</param>
 /// <param name="WaterDepthCm">Depth of open water, or zero on land.</param>
+/// <param name="River">The channel starting in this cell, or null. Read from the saved river segments.</param>
+/// <param name="MeanFlowLps">Mean flow of that channel in litres per second, or zero.</param>
+/// <param name="DryFlowLps">Its flow in the dry season.</param>
 /// <param name="FreshwaterDistanceCm">
-/// Walking distance to the nearest cell with a river or beside a lake. Null in open water, on ground too steep to
-/// walk, or where no such cell can be reached on foot.
+/// Walking distance to the nearest cell with a permanent river or beside a lake. Null in open water, on ground too
+/// steep to walk, or where no such cell can be reached on foot.
+/// </param>
+/// <param name="SeasonalWaterDistanceCm">
+/// The same, counting seasonal streams too. Never treat it as a year-round supply.
 /// </param>
 /// <param name="WalkSeconds">
 /// Time to walk 100 m across the cell without a path, or null in open water or on ground too steep to walk.
 /// A river adds nothing here. Charge for crossing one only when a journey does.
 /// </param>
-/// <param name="IsFloodplain">Low land beside a lake or sizeable river.</param>
-/// <param name="IsNavigable">Open water at least 2 m deep, or a river with a catchment of at least 100 km².</param>
+/// <param name="IsFloodplain">Low land beside a lake or a river of at least 100 litres per second.</param>
+/// <param name="IsNavigable">Open water at least 2 m deep, or a gentle river deep enough for boats all year.</param>
 /// <param name="IsHarbour">Walkable land beside sheltered sea.</param>
-/// <param name="IsHardCrossing">A river that is navigable or runs through steep ground.</param>
 public readonly record struct SiteView(
-    long SlopePpm, int CatchmentCells, int WaterDepthCm, long? FreshwaterDistanceCm, int? WalkSeconds,
-    bool IsFloodplain, bool IsNavigable, bool IsHarbour, bool IsHardCrossing);
+    long SlopePpm, int CatchmentCells, int WaterDepthCm, RiverRegime? River, int MeanFlowLps, int DryFlowLps,
+    long? FreshwaterDistanceCm, long? SeasonalWaterDistanceCm, int? WalkSeconds, RiverCrossing Crossing,
+    bool IsFloodplain, bool IsNavigable, bool IsHarbour, SiteScore Score);
 
 /// <summary>
 /// Site data for every cell. Everything here follows from the terrain map, so it is rebuilt instead of saved.
@@ -71,12 +110,7 @@ public sealed class SiteMap
             long slope = terrain.SlopePpm(index % width, index / width);
             int depth = cell.IsOpenWater ? Math.Max(0, drainage.SurfacesCm[index] - elevations[index]) : 0;
             bool bigRiver = river[index] && drainage.Catchments[index] >= NavigableRiverCells;
-            sites[index] = new SiteView(
-                slope, drainage.Catchments[index], depth, freshwater[index], walk[index],
-                floodplains[index] && !cell.IsOpenWater,
-                depth >= NavigableDepthCm || bigRiver,
-                walk[index] is not null && IsHarbour(terrain, index % width, index / width),
-                bigRiver || (river[index] && slope >= HardCrossingSlopePpm));
+            sites[index] = default; // Placeholder until Hydrology.
         }
 
         return new SiteMap(terrain, sites);

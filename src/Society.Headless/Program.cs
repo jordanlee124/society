@@ -94,10 +94,14 @@ static void PrintCell(TerrainMap terrain, IWorldView view, int column, int row)
         .Select(d => $"{d.ResourceKey}:{d.RemainingGrams}"));
     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
         $"site={column},{row} slopePpm={site.SlopePpm} catchmentCells={site.CatchmentCells} "
-        + $"waterDepthCm={site.WaterDepthCm} freshwaterCm={Optional(site.FreshwaterDistanceCm)} "
-        + $"walkSeconds={Optional(site.WalkSeconds)} floodplain={Flag(site.IsFloodplain)} "
+        + $"waterDepthCm={site.WaterDepthCm} river={site.River?.ToString() ?? "none"} "
+        + $"meanFlowLps={site.MeanFlowLps} dryFlowLps={site.DryFlowLps} "
+        + $"freshwaterCm={Optional(site.FreshwaterDistanceCm)} seasonalWaterCm={Optional(site.SeasonalWaterDistanceCm)} "
+        + $"walkSeconds={Optional(site.WalkSeconds)} crossing={site.Crossing} floodplain={Flag(site.IsFloodplain)} "
         + $"navigable={Flag(site.IsNavigable)} harbour={Flag(site.IsHarbour)} "
-        + $"hardCrossing={Flag(site.IsHardCrossing)} deposit={(deposits.Length > 0 ? deposits : "none")}"));
+        + $"suitable={Flag(site.Score.IsSuitable)} scorePpm={site.Score.TotalPpm} waterPpm={site.Score.WaterPpm} "
+        + $"foodPpm={site.Score.FoodPpm} groundPpm={site.Score.GroundPpm} tradePpm={site.Score.TradePpm} "
+        + $"floodRiskPpm={site.Score.FloodRiskPpm} deposit={(deposits.Length > 0 ? deposits : "none")}"));
 
     static string Optional(long? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "none";
     static string Flag(bool value) => value ? "true" : "false";

@@ -44,7 +44,11 @@ public static class TerrainSummary
         writer.EndObject();
         elevation.Write(writer.Key("elevationCm"));
         fertility.Write(writer.Key("fertilityPpm"));
-        writer.Key("riverSegments").Number(terrain.Rivers.Length);
+        writer.Key("riverSegments").BeginObject()
+            .Key("dryBed").Number(terrain.Rivers.Count(r => r.Regime == RiverRegime.DryBed))
+            .Key("permanent").Number(terrain.Rivers.Count(r => r.Regime == RiverRegime.Permanent))
+            .Key("seasonal").Number(terrain.Rivers.Count(r => r.Regime == RiverRegime.Seasonal))
+            .EndObject();
         slope.Write(writer.Key("slopePpm"));
         temperature.Write(writer.Key("temperatureDeciC"));
         return writer.EndObject().ToArray();

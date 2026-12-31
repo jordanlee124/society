@@ -176,7 +176,7 @@ public sealed class Drainage
                 : column == _width - 1 ? (_width * WorldScale.CmPerCell, y)
                 : row == _height - 1 ? (x, _height * WorldScale.CmPerCell)
                 : (0, y);
-            rivers.Add(new RiverSegment(x, y, endX, endY));
+            rivers.Add(new RiverSegment(x, y, endX, endY, _catchments[index] / 8, _catchments[index] / 24)); // Placeholder until Hydrology.
         }
 
         return rivers;
