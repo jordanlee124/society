@@ -13,7 +13,7 @@ const string Usage = """
       --coast      give one side of the generated map a coastline (default on)
       --every N    also report a checkpoint every N ticks (default 0, final tick only)
       --dump DIR   write canonical state for each checkpoint to DIR/tick-N.json
-      --cell C,R   QUERY: print the cell at a column and row of the final tick
+      --cell C,R   QUERY: print a cell and its site data by column and row at the final tick
       --at-cm X,Y  QUERY: print the cell containing a position in centimetres
       --compare    list differing fields between two dumped states (exit 1 if any)
     """;
@@ -59,14 +59,14 @@ static int Simulate(RunOptions options)
     IWorldView view = new WorldHost(simulation).Current;
     if (options.Cell is var (column, row))
     {
-        PrintCell(view, column, row);
+        PrintCell(world.Terrain, view, column, row);
     }
 
     if (options.AtCm is var (x, y))
     {
         if (view.TryCellAtCm(x, y, out int foundColumn, out int foundRow))
         {
-            PrintCell(view, foundColumn, foundRow);
+            PrintCell(world.Terrain, view, foundColumn, foundRow);
         }
         else
         {
@@ -77,12 +77,35 @@ static int Simulate(RunOptions options)
     return 0;
 }
 
-static void PrintCell(IWorldView view, int column, int row) =>
+static void PrintCell(TerrainMap terrain, IWorldView view, int column, int row)
+{
     Console.WriteLine(view.TryCell(column, row, out CellView cell)
         ? $"cell={column},{row} tick={view.Tick} elevationCm={cell.ElevationCm} temperatureDeciC={cell.TemperatureDeciC} "
             + $"annualRainMm={cell.AnnualRainMm} fertilityPpm={cell.FertilityPpm} biome={cell.BiomeKey} "
             + $"openWater={(cell.IsOpenWater ? "true" : "false")}"
         : $"cell={column},{row} outside");
+    if (!SiteMap.Of(terrain).TryCell(column, row, out SiteView site))
+    {
+        return;
+    }
+
+    string deposits = string.Join(',', terrain.Deposits
+        .Where(d => d.Column == column && d.Row == row)
+        .Select(d => $"{d.ResourceKey}:{d.RemainingGrams}"));
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+        $"site={column},{row} slopePpm={site.SlopePpm} catchmentCells={site.CatchmentCells} "
+        + $"waterDepthCm={site.WaterDepthCm} river={site.River?.ToString() ?? "none"} "
+        + $"meanFlowLps={site.MeanFlowLps} dryFlowLps={site.DryFlowLps} "
+        + $"freshwaterCm={Optional(site.FreshwaterDistanceCm)} seasonalWaterCm={Optional(site.SeasonalWaterDistanceCm)} "
+        + $"walkSeconds={Optional(site.WalkSeconds)} crossing={site.Crossing} floodplain={Flag(site.IsFloodplain)} "
+        + $"navigable={Flag(site.IsNavigable)} harbour={Flag(site.IsHarbour)} "
+        + $"suitable={Flag(site.Score.IsSuitable)} scorePpm={site.Score.TotalPpm} waterPpm={site.Score.WaterPpm} "
+        + $"foodPpm={site.Score.FoodPpm} groundPpm={site.Score.GroundPpm} tradePpm={site.Score.TradePpm} "
+        + $"floodRiskPpm={site.Score.FloodRiskPpm} deposit={(deposits.Length > 0 ? deposits : "none")}"));
+
+    static string Optional(long? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "none";
+    static string Flag(bool value) => value ? "true" : "false";
+}
 
 static void Report(WorldState world, string? dumpDirectory)
 {

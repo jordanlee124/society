@@ -19,7 +19,11 @@ public readonly record struct CellView(
     int ElevationCm, int TemperatureDeciC, int AnnualRainMm,
     int FertilityPpm, string BiomeKey, bool IsOpenWater);
 
-public readonly record struct RiverSegment(long X1Cm, long Y1Cm, long X2Cm, long Y2Cm);
+public enum RiverRegime { DryBed, Seasonal, Permanent }
+
+// Regime and WidthCm are computed properties. See world.md, "River flow".
+public readonly record struct RiverSegment(
+    long X1Cm, long Y1Cm, long X2Cm, long Y2Cm, int MeanFlowLps, int DryFlowLps);
 
 public interface IWorldHost
 {
@@ -46,11 +50,11 @@ New worlds start paused at tick 0. The main scene alone calls `AdvanceFrame` onc
 
 `TryCellAtCm` rejects negative and upper-bound coordinates before dividing by 10,000 per the [scale rules](simulation-contract.md). Both lookups return false with default outputs on failure. Terrain revision starts at zero and increments on terrain or river changes. Drop caches on world replacement.
 
-Phase 1 keys are case-sensitive. Only `sea` and `lake` set `IsOpenWater`. Land keys are `grass`, `forest`, `rock`, `desert`, `wetland` and `tundra`. Reject unknown keys. Rivers are a separate immutable overlay.
+Phase 1 keys are case-sensitive. Only `sea` and `lake` set `IsOpenWater`. Land keys are `grass`, `forest`, `rock`, `desert`, `wetland`, `tundra` and `salt-pan`. Reject unknown keys. Rivers are a separate immutable overlay.
 
 ## Shared fixture
 
-In `src/Society.Simulation/Fixtures/WorldFixtures.cs`, define `public static class WorldFixtures` with `public static IWorldHost CreateTiny()` in the shared namespace. Each call returns an independent host for Godot, the runner or tests. Include one synthetic river from (5000,5000) to (15000,5000) cm. This hand-built view bypasses generation thresholds.
+In `src/Society.Simulation/Fixtures/WorldFixtures.cs`, define `public static class WorldFixtures` with `public static IWorldHost CreateTiny()` in the shared namespace. Each call returns an independent host for Godot, the runner or tests. Include one synthetic river from (5000,5000) to (15000,5000) cm with a mean flow of 900 and a dry-season flow of 400 litres per second. This hand-built view bypasses generation thresholds.
 
 Use this 2 × 2 fixture at tick 0. A dry grass cell at (0,0) and open water at (1,0) catch axis swaps. Verify centimetre positions (9999,0), (10000,0), (20000,0) and (−1,0) resolve to grass, lake, outside and outside.
 
@@ -63,7 +67,7 @@ Use this 2 × 2 fixture at tick 0. A dry grass cell at (0,0) and open water at (
 
 ## P1.5 presentation
 
-Start with a Godot 2D map, one CPU-built RGBA8 terrain image uploaded as an ImageTexture with nearest filtering and one texel per cell. Use separate overlays for geometry and labels. Rebuild on terrain revision or world replacement. Avoid one scene node per cell.
+Start with a Godot 2D map, one CPU-built RGBA8 terrain image uploaded as an ImageTexture with nearest filtering and one texel per cell. Use separate overlays for geometry and labels. Rebuild on terrain revision or world replacement. Avoid one scene node per cell. Draw river width from flow: never narrower than the true width at the current zoom, with a readable minimum that still ranks rivers by flow. When zoomed out, leave out the smallest channels first. Draw seasonal channels and dry beds in their own broken styles and list the styles in the legend.
 
 Fit the world at minimum zoom. At maximum zoom allow 800 logical pixels per 100 m cell, or the fit scale if larger. Zoom around the cursor, centre any dimension smaller than the viewport and reject clicks in the margins. Route clicks to UI, moving entities, buildings, infrastructure and finally terrain, in that order. Within a layer choose the closest hit, then stable ID. Hide unavailable layers until implemented.
 

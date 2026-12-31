@@ -7,10 +7,10 @@ namespace Society.Tests;
 public class CanonicalStateTests
 {
     // Computed with sha256sum from the hand-written fixture, not by the encoder.
-    private const string Root = "bbf5cbcc7004b6488d10f67800c8d395b98022cb54f4758a98376efd480e6f8b";
-    private const string Core = "083ea42594b2349310f1cf48af511b53e9e95bca5b077160e5c6737b65e555d7";
+    private const string Root = "5596125d569951b893695b8580738c20c8ec5627275dd834f3c61bc056d9016b";
+    private const string Core = "fae054ea441416edf0a93fd8655722ab20f122fb475a9c50db133da1dd23c546";
     private const string History = "c2ac9d5cf82fd318b9e3509dcd7e5f4832cf57c0d1a3966f3e0ec12ffd580702";
-    private const string Terrain = "cc1a9fa0f84f3fc5e71dad84c0814344fa3dcf16169d3cf051c6b60ca38d8e98";
+    private const string Terrain = "a8ef41a9c94aabac11da60dc5a03caeb64da38942a1cd6debb5f4bc5caf3dddb";
 
     private static readonly PendingCommand Later = new(6, 3, "test-command", default);
     private static readonly PendingCommand Sooner = new(4, 7, "test-command", new EntityRef("test", 1));
@@ -112,7 +112,7 @@ public class CanonicalStateTests
                 new CellView(1600, 150, 920, 600_000, "forest", false),
                 new CellView(4000, 125, 650, 100_000, "rock", false),
             ],
-            [new RiverSegment(5000, 5000, 15000, 5000)]);
+            [new RiverSegment(5000, 5000, 15000, 5000, 900, 400)]);
         var world = new WorldState(42, terrain);
         foreach (PendingCommand command in commands.Length == 0 ? [Later, Sooner] : commands)
         {

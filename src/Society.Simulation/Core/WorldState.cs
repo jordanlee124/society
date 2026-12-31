@@ -12,7 +12,8 @@ public readonly record struct HistoryEvent(ulong Id, ulong Tick, string Kind, En
 /// <summary>All authoritative state. Only the simulation advances it.</summary>
 public sealed class WorldState
 {
-    public const int SchemaVersion = 1;
+    /// <summary>Version 2 added terrain deposits in P1.4. Version 3 added flow to river segments.</summary>
+    public const int SchemaVersion = 3;
 
     private readonly SortedDictionary<string, ulong> _nextIds = new(StringComparer.Ordinal);
     private readonly SortedDictionary<(ulong DueTick, ulong Sequence), PendingCommand> _commands = [];

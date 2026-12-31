@@ -18,5 +18,5 @@ public static class WorldFixtures
             new CellView(1600, 150, 920, 600_000, Biomes.Forest, false),
             new CellView(4000, 125, 650, 100_000, Biomes.Rock, false),
         ],
-        [new RiverSegment(5000, 5000, 15000, 5000)]));
+        [new RiverSegment(5000, 5000, 15000, 5000, 900, 400)]));
 }

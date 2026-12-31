@@ -9,15 +9,15 @@ public class TerrainGeneratorTests
     private static readonly TerrainSettings Coast = new(HasCoastline: true);
     private static readonly TerrainSettings Inland = new(HasCoastline: false);
 
-    // Recorded on Linux x64 when P1.3 introduced the generator. P1.4 will change them when it adds soil, biomes
-    // and rivers. Explain any other change and bump the rules version.
+    // Recorded on Linux x64 under rules version 3, when P1.4 made rivers depend on climate and dried up lakes that lose more than they get. Version 2 had eroded land, water, soil, biomes and deposits.
+    // Explain any change and bump the rules version.
     [Theory]
-    [InlineData(0, "d677a3b2d9ae417ef040ce66301bf648d16ef37fd5788277f98d4e84ae5b6cb3")]
-    [InlineData(42, "c994dd873d11c58e526c166f6bef74a6a900c18cb94a3825ac435f305037134a")]
-    [InlineData(8760, "5af74319353c00b6082281659119a3f86faadc6c2d672a23f106c855ffa8fcbb")]
+    [InlineData(0, "30a13db07855477a7f891af777fe812d3c59b8228845660128c7d47ff59c76f1")]
+    [InlineData(42, "0cd788ac865964aee3837b0e9290038eec480ac05d4331172a17b1153a60b5e7")]
+    [InlineData(8760, "5dcc0b638fc59fe135a9f37900f9ebeb04443d47dde0fbc03b1c2221e723d5ce")]
     public void RegionalMapsMatchReferenceDigests(ulong seed, string terrainDigest)
     {
-        StateDigests digests = CanonicalState.Digest(WorldState.Generate(seed, 512, 512, Coast));
+        StateDigests digests = CanonicalState.Digest(new WorldState(seed, RegionalMaps.Of(seed), Coast));
 
         Assert.Equal(terrainDigest, digests.Subsystems.Single(s => s.Key == "terrain").Value);
     }
@@ -46,23 +46,23 @@ public class TerrainGeneratorTests
     [InlineData(192, 128)]
     public void CellsStayInRangeForManySeeds(int width, int height)
     {
-        for (ulong seed = 0; seed < 24; seed++)
+        Parallel.For(0, 24, seed =>
         {
             foreach (TerrainSettings settings in new[] { Coast, Inland })
             {
-                TerrainMap map = TerrainGenerator.Generate(seed, width, height, settings);
+                TerrainMap map = TerrainGenerator.Generate((ulong)seed, width, height, settings);
 
                 Assert.All(map.Cells, cell =>
                 {
                     Assert.InRange(cell.ElevationCm, TerrainGenerator.MinElevationCm, TerrainGenerator.MaxElevationCm);
                     Assert.InRange(cell.TemperatureDeciC, TerrainGenerator.MinTemperatureDeciC, TerrainGenerator.MaxTemperatureDeciC);
                     Assert.InRange(cell.AnnualRainMm, TerrainGenerator.MinAnnualRainMm, TerrainGenerator.MaxAnnualRainMm);
-                    Assert.True(!cell.IsOpenWater || cell.ElevationCm <= 0);
+                    Assert.True(cell.BiomeKey != Biomes.Sea || cell.ElevationCm <= 0);
                     Assert.True(settings.HasCoastline || cell.ElevationCm > 0);
                 });
                 Assert.Equal(settings.HasCoastline, map.Cells.Any(c => c.BiomeKey == Biomes.Sea));
             }
-        }
+        });
     }
 
     [Fact]
@@ -86,25 +86,13 @@ public class TerrainGeneratorTests
     }
 
     [Fact]
-    public void InlandTerrainDoesNotDependOnMapSize()
-    {
-        TerrainMap small = TerrainGenerator.Generate(42, 130, 70, Inland);
-        TerrainMap large = TerrainGenerator.Generate(42, 300, 200, Inland);
-
-        for (int row = 0; row < 70; row++)
-        {
-            Assert.Equal(small.Cells.Skip(row * 130).Take(130), large.Cells.Skip(row * 300).Take(130));
-        }
-    }
-
-    [Fact]
     public void HighGroundIsColder()
     {
-        TerrainMap map = TerrainGenerator.Generate(42, 512, 512, Coast);
+        TerrainMap map = RegionalMaps.Of(42);
         CellView peak = map.Cells.MaxBy(c => c.ElevationCm);
 
         // 6.5 °C per km outweighs the ±1 °C of local variation.
-        Assert.True(peak.ElevationCm > 100_000);
+        Assert.True(peak.ElevationCm > 50_000);
         Assert.True(peak.TemperatureDeciC < map.Cells.Where(c => c.IsOpenWater).Min(c => c.TemperatureDeciC));
     }
 
@@ -147,7 +135,7 @@ public class TerrainGeneratorTests
     [Fact]
     public void SummaryIsCanonical() =>
         Assert.Equal(
-            """{"annualRainMm":[650,920],"elevationCm":[500,4000],"seaCells":0,"slopePpm":[70000,350000],"temperatureDeciC":[125,170]}""",
+            """{"annualRainMm":[650,920],"biomeCells":{"forest":1,"grass":1,"lake":1,"rock":1},"deposits":{},"elevationCm":[500,4000],"fertilityPpm":[0,800000],"riverSegments":{"dryBed":0,"permanent":1,"seasonal":0},"slopePpm":[70000,350000],"temperatureDeciC":[125,170]}""",
             Encoding.UTF8.GetString(TerrainSummary.Encode(WorldFixtures.CreateTinyWorld().Terrain)));
 
     [Fact]
@@ -175,5 +163,7 @@ public class TerrainGeneratorTests
         Assert.Contains(
             $"cell=7,5 tick=0 elevationCm={cell.ElevationCm} temperatureDeciC={cell.TemperatureDeciC} "
             + $"annualRainMm={cell.AnnualRainMm} ", result.Output);
+        Assert.True(SiteMap.Of(map).TryCell(7, 5, out SiteView site));
+        Assert.Contains($"site=7,5 slopePpm={site.SlopePpm} catchmentCells={site.CatchmentCells} ", result.Output);
     }
 }

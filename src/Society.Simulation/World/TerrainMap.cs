@@ -7,13 +7,14 @@ public sealed class TerrainMap
 {
     private TerrainMap(
         int widthCells, int heightCells, ulong revision,
-        ImmutableArray<CellView> cells, ImmutableArray<RiverSegment> rivers)
+        ImmutableArray<CellView> cells, ImmutableArray<RiverSegment> rivers, ImmutableArray<Deposit> deposits)
     {
         WidthCells = widthCells;
         HeightCells = heightCells;
         Revision = revision;
         Cells = cells;
         Rivers = rivers;
+        Deposits = deposits;
     }
 
     public int WidthCells { get; }
@@ -26,8 +27,12 @@ public sealed class TerrainMap
 
     public ImmutableArray<RiverSegment> Rivers { get; }
 
+    /// <summary>Mineral deposits by row, then column.</summary>
+    public ImmutableArray<Deposit> Deposits { get; }
+
     public static TerrainMap Create(
-        int widthCells, int heightCells, IEnumerable<CellView> cells, IEnumerable<RiverSegment>? rivers = null)
+        int widthCells, int heightCells, IEnumerable<CellView> cells,
+        IEnumerable<RiverSegment>? rivers = null, IEnumerable<Deposit>? deposits = null)
     {
         WorldScale.ValidateDimensions(widthCells, heightCells);
         ImmutableArray<CellView> all = [.. cells];
@@ -42,7 +47,31 @@ public sealed class TerrainMap
             Validate(cell);
         }
 
-        return new TerrainMap(widthCells, heightCells, 0, all, [.. rivers ?? []]);
+        ImmutableArray<Deposit> seams = [.. (deposits ?? []).OrderBy(d => d.Row).ThenBy(d => d.Column)];
+        for (int i = 0; i < seams.Length; i++)
+        {
+            Deposit seam = seams[i];
+            if (seam.Column < 0 || seam.Row < 0 || seam.Column >= widthCells || seam.Row >= heightCells
+                || all[seam.Row * widthCells + seam.Column].IsOpenWater
+                || !DepositResources.IsKnown(seam.ResourceKey) || seam.RemainingGrams < 0
+                || (i > 0 && (seams[i - 1].Column, seams[i - 1].Row) == (seam.Column, seam.Row)))
+            {
+                throw new ArgumentException(
+                    $"{seam} needs its own land cell, a known resource and a non-negative reserve.", nameof(deposits));
+            }
+        }
+
+        ImmutableArray<RiverSegment> channels = [.. rivers ?? []];
+        foreach (RiverSegment river in channels)
+        {
+            if (river.DryFlowLps < 0 || river.DryFlowLps > river.MeanFlowLps)
+            {
+                throw new ArgumentException(
+                    $"The river from ({river.X1Cm}, {river.Y1Cm}) needs a dry flow from zero to its mean flow.", nameof(rivers));
+            }
+        }
+
+        return new TerrainMap(widthCells, heightCells, 0, all, channels, seams);
     }
 
     /// <summary>Uniform dry grass, for tests that need no geography.</summary>
@@ -96,12 +125,18 @@ public sealed class TerrainMap
         }
 
         Validate(value);
+        if (value.IsOpenWater && Deposits.Any(d => d.Column == column && d.Row == row))
+        {
+            throw new ArgumentException($"Cell ({column}, {row}) holds a deposit and cannot become open water.", nameof(value));
+        }
+
         return new TerrainMap(
             WidthCells, HeightCells, Revision,
-            Cells.SetItem(row * WidthCells + column, value), Rivers);
+            Cells.SetItem(row * WidthCells + column, value), Rivers, Deposits);
     }
 
-    internal TerrainMap AtRevision(ulong revision) => new(WidthCells, HeightCells, revision, Cells, Rivers);
+    internal TerrainMap AtRevision(ulong revision) =>
+        new(WidthCells, HeightCells, revision, Cells, Rivers, Deposits);
 
     private static void Validate(CellView cell)
     {

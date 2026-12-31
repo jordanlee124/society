@@ -11,7 +11,8 @@ public static class TerrainSummary
         var rain = new Range();
         var slope = new Range();
         var temperature = new Range();
-        long seaCells = 0;
+        var biomes = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        var fertility = new Range();
         for (int row = 0; row < terrain.HeightCells; row++)
         {
             for (int column = 0; column < terrain.WidthCells; column++)
@@ -21,14 +22,33 @@ public static class TerrainSummary
                 rain.Add(cell.AnnualRainMm);
                 slope.Add(terrain.SlopePpm(column, row));
                 temperature.Add(cell.TemperatureDeciC);
-                seaCells += cell.BiomeKey == Biomes.Sea ? 1 : 0;
+                biomes[cell.BiomeKey] = biomes.GetValueOrDefault(cell.BiomeKey) + 1;
+                fertility.Add(cell.FertilityPpm);
             }
         }
 
         var writer = new CanonicalWriter().BeginObject();
         rain.Write(writer.Key("annualRainMm"));
+        writer.Key("biomeCells").BeginObject();
+        foreach (var (key, count) in biomes)
+        {
+            writer.Key(key).Number(count);
+        }
+
+        writer.EndObject().Key("deposits").BeginObject();
+        foreach (var resource in terrain.Deposits.GroupBy(d => d.ResourceKey).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            writer.Key(resource.Key).Number(resource.Count());
+        }
+
+        writer.EndObject();
         elevation.Write(writer.Key("elevationCm"));
-        writer.Key("seaCells").Number(seaCells);
+        fertility.Write(writer.Key("fertilityPpm"));
+        writer.Key("riverSegments").BeginObject()
+            .Key("dryBed").Number(terrain.Rivers.Count(r => r.Regime == RiverRegime.DryBed))
+            .Key("permanent").Number(terrain.Rivers.Count(r => r.Regime == RiverRegime.Permanent))
+            .Key("seasonal").Number(terrain.Rivers.Count(r => r.Regime == RiverRegime.Seasonal))
+            .EndObject();
         slope.Write(writer.Key("slopePpm"));
         temperature.Write(writer.Key("temperatureDeciC"));
         return writer.EndObject().ToArray();

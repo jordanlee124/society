@@ -15,7 +15,7 @@ public class WorldHostTests
         Assert.Equal(new CellView(500, 170, 850, 0, "lake", true), CellAt(view, 1, 0));
         Assert.Equal(new CellView(1600, 150, 920, 600_000, "forest", false), CellAt(view, 0, 1));
         Assert.Equal(new CellView(4000, 125, 650, 100_000, "rock", false), CellAt(view, 1, 1));
-        Assert.Equal([new RiverSegment(5000, 5000, 15000, 5000)], view.Rivers);
+        Assert.Equal([new RiverSegment(5000, 5000, 15000, 5000, 900, 400)], view.Rivers);
     }
 
     [Theory]

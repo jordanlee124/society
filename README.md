@@ -29,11 +29,12 @@ godot --headless --path src/Society.Game --import        # once per fresh checko
 godot --headless --path src/Society.Game --quit-after 3  # load the main scene and exit
 godot --path src/Society.Game                            # open the game window
 godot --path src/Society.Game res://Checks/MapCheck.tscn -- --out "$PWD/artifacts/map"  # drive the map and save captures
+godot --path src/Society.Game res://Checks/RiverCheck.tscn -- --seed 42 --out "$PWD/artifacts/rivers"  # check river widths and styles
 ```
 
-The runner prints a root digest and one per subsystem at each checkpoint. Add `--dump DIR` to keep the canonical state, then `--compare LEFT RIGHT` to list the fields that differ between two dumps. The first line summarises the generated terrain. Use `--coast off` for an inland region without sea. Soil, biomes, lakes and rivers arrive in P1.4, so land is listed as grass with zero fertility until then. Query a cell of the shared fixture with `--fixture tiny --cell 1,0` or `--fixture tiny --at-cm 9999,0`.
+The runner prints a root digest and one per subsystem at each checkpoint. Add `--dump DIR` to keep the canonical state, then `--compare LEFT RIGHT` to list the fields that differ between two dumps. The first line summarises the generated terrain. Use `--coast off` for an inland region without sea. A cell query prints its terrain, then site data such as slope, river flow in the average year and in the dry season, walking time, distance to reliable and seasonal water, crossing, navigability, settlement score and any deposit. Query a cell of the shared fixture with `--fixture tiny --cell 1,0` or `--fixture tiny --at-cm 9999,0`.
 
-In the game, drag or use the arrow keys to pan, scroll to zoom and click a cell to inspect it. Space pauses and a full stop steps one hour. The map check needs a window. On a machine without a display, run it under `xvfb-run -a -s "-screen 0 1920x1200x24"`.
+In the game, drag or use the arrow keys to pan, scroll to zoom and click a cell to inspect it. Space pauses and a full stop steps one hour. The map and river checks need a window. On a machine without a display, run them under `xvfb-run -a -s "-screen 0 1920x1200x24"`.
 
 Build before launching Godot, because it loads the compiled C# assembly. These commands are verified on Linux x64. Windows is untested.
 
