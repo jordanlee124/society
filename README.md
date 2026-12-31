@@ -28,9 +28,12 @@ dotnet run --project src/Society.Headless --no-build -- --seed 42 --width 512 --
 godot --headless --path src/Society.Game --import        # once per fresh checkout
 godot --headless --path src/Society.Game --quit-after 3  # load the main scene and exit
 godot --path src/Society.Game                            # open the game window
+godot --path src/Society.Game res://Checks/MapCheck.tscn -- --out "$PWD/artifacts/map"  # drive the map and save captures
 ```
 
 The runner prints a root digest and one per subsystem at each checkpoint. Add `--dump DIR` to keep the canonical state, then `--compare LEFT RIGHT` to list the fields that differ between two dumps. Terrain is a flat placeholder until P1.3. Query a cell of the shared fixture with `--fixture tiny --cell 1,0` or `--fixture tiny --at-cm 9999,0`.
+
+In the game, drag or use the arrow keys to pan, scroll to zoom and click a cell to inspect it. Space pauses and a full stop steps one hour. The map check needs a window. On a machine without a display, run it under `xvfb-run -a -s "-screen 0 1920x1200x24"`.
 
 Build before launching Godot, because it loads the compiled C# assembly. These commands are verified on Linux x64. Windows is untested.
 
