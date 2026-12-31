@@ -1,5 +1,13 @@
 namespace Society.Simulation;
 
+/// <summary>Low land that a lake or sizeable river floods, by whether that water lasts all year.</summary>
+internal enum Floodplain
+{
+    None,
+    Seasonal,
+    Reliable,
+}
+
 /// <summary>
 /// Adds water, soil, biomes and deposits to bare terrain, with integer arithmetic only.
 /// Changing any constant changes generated worlds and needs a rules version change.
@@ -27,7 +35,8 @@ internal static class Landscape
         int height = bare.HeightCells;
         int[] elevations = [.. bare.Cells.Select(c => c.ElevationCm)];
         Drainage drainage = Drainage.Of(bare);
-        bool[] floodplains = drainage.Floodplains(elevations);
+        List<RiverSegment> rivers = drainage.Rivers(elevations, Hydrology.Of(bare, drainage));
+        Floodplain[] floodplains = drainage.Floodplains(elevations, drainage.BySource(rivers));
         var soil = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Soil, 64, 4, width, height);
         var woods = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Woodland, 64, 3, width, height);
         var groves = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Groves, 10, 3, width, height);
@@ -65,25 +74,29 @@ internal static class Landscape
             }
         }
 
-        return TerrainMap.Create(width, height, cells, drainage.Rivers(elevations), deposits);
+        return TerrainMap.Create(width, height, cells, rivers, deposits);
     }
 
-    /// <summary>Product of rain, warmth, slope and soil limits. A floodplain recovers a third of what is missing.</summary>
-    internal static int Fertility(CellView cell, long slopePpm, int soilNoise, bool floodplain)
+    /// <summary>
+    /// Product of rain, warmth, slope and soil limits. A reliable floodplain needs no rain and recovers a third of
+    /// what is missing. A seasonal one recovers a sixth.
+    /// </summary>
+    internal static int Fertility(CellView cell, long slopePpm, int soilNoise, Floodplain floodplain)
     {
         // Rain is ideal from 600 to 1,300 mm. Drier land lacks water and wetter soil is leached.
-        long rain = Math.Min(
+        long rain = floodplain == Floodplain.Reliable ? Ppm : Math.Min(
             Between(cell.AnnualRainMm, 150, 600),
             Ppm - Between(cell.AnnualRainMm, 1_300, 2_300) * 4 / 10);
         long warmth = Between(cell.TemperatureDeciC, 0, 120);
         long flatness = Ppm - Between(slopePpm, 30_000, RockSlopePpm);
         long ground = 600_000 + 400_000L * soilNoise / One;
         long fertility = rain * warmth / Ppm * flatness / Ppm * ground / Ppm;
-        return (int)(floodplain ? fertility + (Ppm - fertility) / 3 * warmth / Ppm : fertility);
+        long share = floodplain switch { Floodplain.Reliable => 3, Floodplain.Seasonal => 6, _ => 0 };
+        return (int)(share == 0 ? fertility : fertility + (Ppm - fertility) / share * warmth / Ppm);
     }
 
     /// <summary>The first matching rule wins.</summary>
-    internal static string Biome(CellView cell, long slopePpm, int woodlandNoise, bool floodplain)
+    internal static string Biome(CellView cell, long slopePpm, int woodlandNoise, Floodplain floodplain)
     {
         if (slopePpm >= RockSlopePpm)
         {
@@ -95,13 +108,13 @@ internal static class Landscape
             return Biomes.Tundra;
         }
 
-        // Warmer land needs more rain before anything but scrub grows.
+        // Warmer land needs more rain before anything but scrub grows, unless a river or lake waters it.
         if (cell.AnnualRainMm < 250 + cell.TemperatureDeciC)
         {
-            return Biomes.Desert;
+            return floodplain == Floodplain.Reliable ? Biomes.Grass : Biomes.Desert;
         }
 
-        if (floodplain && slopePpm <= WetlandSlopePpm && cell.AnnualRainMm >= WetlandMinRainMm)
+        if (floodplain == Floodplain.Reliable && slopePpm <= WetlandSlopePpm && cell.AnnualRainMm >= WetlandMinRainMm)
         {
             return Biomes.Wetland;
         }
@@ -152,6 +165,6 @@ internal static class Landscape
     }
 
     /// <summary>How far a value has come from low to high, from zero to one million.</summary>
-    private static long Between(long value, long low, long high) =>
+    internal static long Between(long value, long low, long high) =>
         (Math.Clamp(value, low, high) - low) * Ppm / (high - low);
 }

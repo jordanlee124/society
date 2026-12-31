@@ -109,10 +109,12 @@ public class DrainageTests
             }
         }
 
-        Assert.Equal(
-            Enumerable.Range(0, map.Cells.Length)
-                .Where(i => !map.Cells[i].IsOpenWater && drainage.Catchments[i] >= Drainage.RiverCells),
-            sources);
+        // Every large channel on land has a segment. Smaller ones may be omitted as dry.
+        Assert.Equal(sources.Order(), sources);
+        Assert.All(sources, i => Assert.True(drainage.Catchments[i] >= Drainage.RiverCells));
+        Assert.Empty(Enumerable.Range(0, map.Cells.Length)
+            .Where(i => !map.Cells[i].IsOpenWater && drainage.Catchments[i] >= 1_000)
+            .Except(sources));
         for (int i = 0; i < map.Cells.Length; i++)
         {
             CellView cell = map.Cells[i];
@@ -122,6 +124,20 @@ public class DrainageTests
         }
 
         static int Index(long x, long y) => (int)(y / 10_000 * 512 + x / 10_000);
+    }
+
+    [Fact]
+    public void LakeSpillsIntoItsOutletRiver()
+    {
+        // The lake in rows 2 to 101 fills to the rim in row 1 and leaves by row 0.
+        const int Height = 103;
+        TerrainMap map = Ground(3, Height, [.. Enumerable.Range(0, 3 * Height)
+            .Select(i => i % 3 != 1 || i / 3 == Height - 1 ? 5_000 : i / 3 == 0 ? 90 : i / 3 == 1 ? 100 : 20)]);
+        TerrainMap resolved = Landscape.Resolve(0, map);
+
+        Assert.Equal(Biomes.Lake, resolved.Cells[7].BiomeKey);
+        Assert.Equal([0, 1, 2], resolved.Rivers.Select(r => r.Y1Cm / 10_000));
+        Assert.True(SiteMap.Of(resolved).TryCell(1, 2, out SiteView spill) && spill.Crossing == RiverCrossing.None);
     }
 
     [Fact]

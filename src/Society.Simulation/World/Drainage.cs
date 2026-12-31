@@ -154,14 +154,20 @@ public sealed class Drainage
         }
     }
 
-    /// <summary>One downstream segment per river cell in row-major order. Open water emits none.</summary>
-    internal List<RiverSegment> Rivers(ReadOnlySpan<int> elevationsCm)
+    /// <summary>
+    /// One downstream segment per river cell in row-major order. Small dry beds emit none. Open water emits one only
+    /// where a lake spills onto land.
+    /// </summary>
+    internal List<RiverSegment> Rivers(ReadOnlySpan<int> elevationsCm, Hydrology hydrology)
     {
+        const int DryBedCells = 1_000;
         const long Half = WorldScale.CmPerCell / 2;
         var rivers = new List<RiverSegment>();
         for (int index = 0; index < _parents.Length; index++)
         {
-            if (_catchments[index] < RiverCells || _sea[index] || elevationsCm[index] < _surfaces[index])
+            int parent = _parents[index];
+            bool spills = parent != NoParent && !_sea[parent] && elevationsCm[parent] >= _surfaces[parent];
+            if (_catchments[index] < RiverCells || _sea[index] || (elevationsCm[index] < _surfaces[index] && !spills))
             {
                 continue;
             }
@@ -170,40 +176,66 @@ public sealed class Drainage
             int row = index / _width;
             long x = column * WorldScale.CmPerCell + Half;
             long y = row * WorldScale.CmPerCell + Half;
-            (long endX, long endY) = _parents[index] is var parent && parent != NoParent
+            (long endX, long endY) = parent != NoParent
                 ? (parent % _width * WorldScale.CmPerCell + Half, parent / _width * WorldScale.CmPerCell + Half)
                 : row == 0 ? (x, 0)
                 : column == _width - 1 ? (_width * WorldScale.CmPerCell, y)
                 : row == _height - 1 ? (x, _height * WorldScale.CmPerCell)
                 : (0, y);
-            rivers.Add(new RiverSegment(x, y, endX, endY, _catchments[index] / 8, _catchments[index] / 24)); // Placeholder until Hydrology.
+            var river = new RiverSegment(
+                x, y, endX, endY,
+                (int)(hydrology.MeanFlows[index] / Hydrology.CubicMetresPerYearPerLps),
+                (int)(hydrology.DryFlows[index] / Hydrology.CubicMetresPerYearPerLps));
+            if (river.Regime != RiverRegime.DryBed || _catchments[index] >= DryBedCells)
+            {
+                rivers.Add(river);
+            }
         }
 
         return rivers;
     }
 
+    /// <summary>The river segment starting in each cell, or null.</summary>
+    internal RiverSegment?[] BySource(IEnumerable<RiverSegment> rivers)
+    {
+        var result = new RiverSegment?[_parents.Length];
+        foreach (RiverSegment river in rivers)
+        {
+            result[(int)(river.Y1Cm / WorldScale.CmPerCell) * _width + (int)(river.X1Cm / WorldScale.CmPerCell)] = river;
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// Finds floodplains: dry land at most 2 m above, and at most eight cells upstream of, the lake or
-    /// sizeable river it drains into.
+    /// sizeable river it drains into. That water decides whether they are reliable.
     /// </summary>
-    internal bool[] Floodplains(ReadOnlySpan<int> elevationsCm)
+    /// <param name="rivers">Segments by source cell, from <see cref="BySource"/>.</param>
+    internal Floodplain[] Floodplains(ReadOnlySpan<int> elevationsCm, ReadOnlySpan<RiverSegment?> rivers)
     {
-        const int SizeableRiverCells = 1_000;
+        const int SizeableFlowLps = 100;
         const int MaxSteps = 8;
         const int MaxRiseCm = 200;
-        var result = new bool[_parents.Length];
+        var result = new Floodplain[_parents.Length];
         // The water each cell reaches, and the steps to it. A downstream cell is always resolved first.
         var water = new int[_parents.Length];
         var steps = new int[_parents.Length];
         foreach (int index in _order)
         {
             bool lake = elevationsCm[index] < _surfaces[index];
-            bool fresh = !_sea[index] && (lake || _catchments[index] >= SizeableRiverCells);
+            bool fresh = !_sea[index] && (lake || rivers[index]?.MeanFlowLps >= SizeableFlowLps);
             int parent = _parents[index];
             water[index] = fresh ? index : parent == NoParent ? NoParent : water[parent];
             steps[index] = fresh || parent == NoParent ? 0 : steps[parent] + 1;
-            result[index] = !_sea[index] && !lake && water[index] != NoParent && steps[index] <= MaxSteps
-                && elevationsCm[index] - (long)_surfaces[water[index]] <= MaxRiseCm;
+            if (!_sea[index] && !lake && water[index] != NoParent && steps[index] <= MaxSteps
+                && elevationsCm[index] - (long)_surfaces[water[index]] <= MaxRiseCm)
+            {
+                int source = water[index];
+                result[index] = elevationsCm[source] < _surfaces[source] || rivers[source]?.Regime == RiverRegime.Permanent
+                    ? Floodplain.Reliable
+                    : Floodplain.Seasonal;
+            }
         }
 
         return result;

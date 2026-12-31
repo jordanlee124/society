@@ -9,33 +9,37 @@ public class LandscapeTests
     private const int Dense = 0;
     private const int Open = NoiseField.One - 1;
 
+    // The enum is internal, so public test parameters carry it as a number.
+    private const int None = (int)Floodplain.None;
+    private const int Reliable = (int)Floodplain.Reliable;
+
     [Theory]
-    [InlineData(120, 800, 250_000, Dense, false, Biomes.Rock)]
-    [InlineData(14, 800, 0, Dense, false, Biomes.Tundra)]
-    [InlineData(15, 800, 0, Dense, false, Biomes.Forest)]
-    [InlineData(150, 399, 0, Dense, false, Biomes.Desert)]
-    [InlineData(150, 400, 0, Dense, false, Biomes.Forest)]
-    [InlineData(120, 800, 249_999, Open, false, Biomes.Grass)]
-    [InlineData(120, 800, 15_000, Dense, true, Biomes.Wetland)]
-    [InlineData(120, 800, 15_001, Open, true, Biomes.Grass)]
-    [InlineData(120, 499, 0, Open, true, Biomes.Grass)]
+    [InlineData(120, 800, 250_000, Dense, None, Biomes.Rock)]
+    [InlineData(14, 800, 0, Dense, None, Biomes.Tundra)]
+    [InlineData(15, 800, 0, Dense, None, Biomes.Forest)]
+    [InlineData(150, 399, 0, Dense, None, Biomes.Desert)]
+    [InlineData(150, 400, 0, Dense, None, Biomes.Forest)]
+    [InlineData(120, 800, 249_999, Open, None, Biomes.Grass)]
+    [InlineData(120, 800, 15_000, Dense, Reliable, Biomes.Wetland)]
+    [InlineData(120, 800, 15_001, Open, Reliable, Biomes.Grass)]
+    [InlineData(120, 499, 0, Open, Reliable, Biomes.Grass)]
     public void BiomeFollowsClimateSlopeAndWater(
-        int temperature, int rain, long slope, int woodland, bool floodplain, string expected) =>
-        Assert.Equal(expected, Landscape.Biome(Land(temperature, rain), slope, woodland, floodplain));
+        int temperature, int rain, long slope, int woodland, int floodplain, string expected) =>
+        Assert.Equal(expected, Landscape.Biome(Land(temperature, rain), slope, woodland, (Floodplain)floodplain));
 
     [Fact]
     public void FertilityNeedsRainWarmthAndLevelGround()
     {
-        int good = Landscape.Fertility(Land(120, 800), 0, Open, false);
+        int good = Landscape.Fertility(Land(120, 800), 0, Open, Floodplain.None);
 
         Assert.InRange(good, 990_000, 1_000_000);
-        Assert.True(Landscape.Fertility(Land(120, 300), 0, Open, false) < good);
-        Assert.True(Landscape.Fertility(Land(120, 2_000), 0, Open, false) < good);
-        Assert.True(Landscape.Fertility(Land(40, 800), 0, Open, false) < good);
-        Assert.True(Landscape.Fertility(Land(120, 800), 0, Dense, false) < good);
-        Assert.Equal(0, Landscape.Fertility(Land(120, 800), 250_000, Open, false));
-        Assert.Equal(0, Landscape.Fertility(Land(-5, 800), 0, Open, true));
-        Assert.True(Landscape.Fertility(Land(120, 300), 0, Open, true) > Landscape.Fertility(Land(120, 300), 0, Open, false));
+        Assert.True(Landscape.Fertility(Land(120, 300), 0, Open, Floodplain.None) < good);
+        Assert.True(Landscape.Fertility(Land(120, 2_000), 0, Open, Floodplain.None) < good);
+        Assert.True(Landscape.Fertility(Land(40, 800), 0, Open, Floodplain.None) < good);
+        Assert.True(Landscape.Fertility(Land(120, 800), 0, Dense, Floodplain.None) < good);
+        Assert.Equal(0, Landscape.Fertility(Land(120, 800), 250_000, Open, Floodplain.None));
+        Assert.Equal(0, Landscape.Fertility(Land(-5, 800), 0, Open, Floodplain.Reliable));
+        Assert.True(Landscape.Fertility(Land(120, 300), 0, Open, Floodplain.Reliable) > Landscape.Fertility(Land(120, 300), 0, Open, Floodplain.None));
     }
 
     [Fact]

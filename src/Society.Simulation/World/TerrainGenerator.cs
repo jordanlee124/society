@@ -13,7 +13,7 @@ public static class TerrainGenerator
     public const int MinTemperatureDeciC = 60 - 10 - 117;
     public const int MaxTemperatureDeciC = 180 + 10;
     public const int MinAnnualRainMm = 225;
-    public const int MaxAnnualRainMm = 1_500 + 630;
+    public const int MaxAnnualRainMm = 1_500 + 1_440;
 
     private const int One = NoiseField.One;
 
@@ -73,9 +73,9 @@ public static class TerrainGenerator
                 long temperature = regionalDeciC
                     + warmth.Sample(column, row) * 21L / One - 10
                     - aboveSea * 65 / 100_000;
-                // Between 75% and 125% of the regional rain, plus 35 mm per 100 m of height.
+                // Between 75% and 125% of the regional rain, plus 80 mm per 100 m of height, which feeds rivers from the hills.
                 long rain = regionalRainMm * (3L * One + 2L * moisture.Sample(column, row)) / (4L * One)
-                    + aboveSea * 35 / 10_000;
+                    + aboveSea * 80 / 10_000;
                 cells[index] = new CellView(
                     elevation, (int)temperature, (int)rain, 0, sea[index] ? Biomes.Sea : Biomes.Grass, sea[index]);
             }

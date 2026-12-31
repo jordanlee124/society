@@ -66,7 +66,8 @@ public sealed class TerrainMap
         {
             if (river.DryFlowLps < 0 || river.DryFlowLps > river.MeanFlowLps)
             {
-                throw new ArgumentException($"{river} needs a dry flow from zero to its mean flow.", nameof(rivers));
+                throw new ArgumentException(
+                    $"The river from ({river.X1Cm}, {river.Y1Cm}) needs a dry flow from zero to its mean flow.", nameof(rivers));
             }
         }
 

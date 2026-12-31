@@ -14,6 +14,9 @@ public partial class MapView : CanvasLayer
     private const float KeyPanPixelsPerSecond = 600;
     private const double KeyZoom = 1.25;
 
+    // Fits the longest river rows, so that selecting a river cell never resizes the map.
+    private const float SidePanelWidth = 300;
+
     private readonly SpeedMeter _speed = new();
     private IWorldHost? _host;
     private Button _pause = null!;
@@ -38,6 +41,7 @@ public partial class MapView : CanvasLayer
         _names = GetNode<Label>("%Names");
         _values = GetNode<Label>("%Values");
         _legend = GetNode<VBoxContainer>("%Legend");
+        FitSidePanel();
         _pause.Pressed += TogglePause;
         _step.Pressed += Step;
     }
@@ -114,6 +118,18 @@ public partial class MapView : CanvasLayer
         GetViewport().SetInputAsHandled();
     }
 
+    /// <summary>Scrolls the side panel in a short window, so that its rows never change the size of the map.</summary>
+    private void FitSidePanel()
+    {
+        var side = GetNode<Control>("Layout/Body/Side");
+        side.CustomMinimumSize = new Vector2(SidePanelWidth, 0);
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var column = side.GetNode<Control>("Column");
+        side.AddChild(scroll);
+        column.Reparent(scroll, false);
+        column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+    }
+
     private void TogglePause() => _host?.SetPaused(!_host.IsPaused);
 
     private void Step() => _host?.TryStep();
@@ -129,7 +145,8 @@ public partial class MapView : CanvasLayer
             : "Running, 1× requested";
 
         IReadOnlyList<(string Label, string Value)>? rows =
-            Canvas.Selected is var (column, row) ? CellReadout.Describe(view, column, row) : null;
+            Canvas.Selected is var (column, row)
+                ? CellReadout.Describe(view, column, row, Canvas.RiverFrom(column, row)) : null;
         _hint.Visible = rows is null;
         _names.Text = string.Join('\n', rows?.Select(item => item.Label) ?? []);
         _values.Text = string.Join('\n', rows?.Select(item => item.Value) ?? []);
@@ -145,17 +162,44 @@ public partial class MapView : CanvasLayer
 
         foreach ((string key, int rgb) in TerrainPalette.Entries.Where(entry => Canvas.BiomeKeys.Contains(entry.BiomeKey)))
         {
-            var row = new HBoxContainer();
-            row.AddChild(new ColorRect
-            {
-                Color = Color.Color8((byte)(rgb >> 16), (byte)(rgb >> 8 & 0xFF), (byte)(rgb & 0xFF)),
-                CustomMinimumSize = new Vector2(18, 18),
-                SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            });
-            row.AddChild(new Label { Text = CellReadout.Name(key) });
-            _legend.AddChild(row);
+            AddLegendRow(new ColorRect { Color = Rgb(rgb) }, CellReadout.Name(key));
+        }
+
+        foreach (RiverRegime regime in new[] { RiverRegime.Permanent, RiverRegime.Seasonal, RiverRegime.DryBed }
+            .Where(Canvas.RiverRegimes.Contains))
+        {
+            // Shown on grass, as river colours are chosen for land rather than for the dark panel.
+            var swatch = new ColorRect { Color = Rgb(TerrainPalette.RgbOf(Biomes.Grass)) };
+            swatch.Draw += () => DrawSwatch(swatch, regime);
+            AddLegendRow(swatch, RiverStyle.Name(regime));
         }
     }
+
+    private void AddLegendRow(ColorRect swatch, string text)
+    {
+        swatch.CustomMinimumSize = new Vector2(30, 18);
+        swatch.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        var row = new HBoxContainer();
+        row.AddChild(swatch);
+        row.AddChild(new Label { Text = text });
+        _legend.AddChild(row);
+    }
+
+    private static void DrawSwatch(ColorRect swatch, RiverRegime regime)
+    {
+        const float Width = 3;
+        const double PixelsPerCell = 6;
+        (double dash, double gap) = RiverStyle.Pattern(regime, PixelsPerCell);
+        dash = gap > 0 ? dash : swatch.Size.X;
+        for (double x = 0; x < swatch.Size.X; x += dash + gap)
+        {
+            swatch.DrawRect(
+                new Rect2((float)x, (swatch.Size.Y - Width) / 2, (float)Mathf.Min(dash, swatch.Size.X - x), Width),
+                Rgb(RiverStyle.Rgb(regime)));
+        }
+    }
+
+    private static Color Rgb(int rgb) => Color.Color8((byte)(rgb >> 16), (byte)(rgb >> 8 & 0xFF), (byte)(rgb & 0xFF));
 
     private static Vector2 HeldDirection()
     {

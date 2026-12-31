@@ -68,9 +68,13 @@ public sealed class SiteMap
 
     private const int LevelWalkSeconds = 72; // 5 km/h
     private const int NavigableDepthCm = 200;
-    private const int NavigableRiverCells = 10_000;
+    private const int NavigableDryFlowLps = 2_000;
+    private const long NavigableFallPpm = 10_000;
+    private const int HardCrossingWidthCm = 1_000;
     private const long HardCrossingSlopePpm = 150_000;
     private const int ShelterCells = 20;
+    private const long WaterReachCm = 200_000;
+    private const long TradeReachCm = 500_000;
 
     private static readonly (int X, int Y)[] Orthogonal = Drainage.Neighbours[..4];
 
@@ -89,28 +93,49 @@ public sealed class SiteMap
         int width = terrain.WidthCells;
         int[] elevations = [.. terrain.Cells.Select(c => c.ElevationCm)];
         Drainage drainage = Drainage.Of(terrain);
-        bool[] floodplains = drainage.Floodplains(elevations);
-        var river = new bool[elevations.Length];
-        foreach (RiverSegment segment in terrain.Rivers)
-        {
-            river[(int)(segment.Y1Cm / WorldScale.CmPerCell) * width + (int)(segment.X1Cm / WorldScale.CmPerCell)] = true;
-        }
+        RiverSegment?[] rivers = drainage.BySource(terrain.Rivers);
+        Floodplain[] floodplains = drainage.Floodplains(elevations, rivers);
 
+        var slopes = new long[elevations.Length];
+        var depths = new int[elevations.Length];
         var walk = new int?[elevations.Length];
+        var navigable = new bool[elevations.Length];
+        var harbours = new bool[elevations.Length];
         for (int index = 0; index < walk.Length; index++)
         {
-            walk[index] = WalkSeconds(terrain.Cells[index], terrain.SlopePpm(index % width, index / width));
+            CellView cell = terrain.Cells[index];
+            slopes[index] = terrain.SlopePpm(index % width, index / width);
+            depths[index] = cell.IsOpenWater ? Math.Max(0, drainage.SurfacesCm[index] - elevations[index]) : 0;
+            walk[index] = WalkSeconds(cell, slopes[index]);
+            navigable[index] = depths[index] >= NavigableDepthCm
+                || (rivers[index]?.DryFlowLps >= NavigableDryFlowLps && FallPpm(terrain, rivers[index]!.Value) <= NavigableFallPpm);
+            harbours[index] = walk[index] is not null && IsHarbour(terrain, index % width, index / width);
         }
 
-        long?[] freshwater = FreshwaterDistances(terrain, river, walk);
+        bool[] lakeside = [.. walk.Select((_, i) => HasNeighbour(terrain, i, n => terrain.Cells[n].BiomeKey == Biomes.Lake))];
+        long?[] freshwater = Distances(terrain, walk, i => lakeside[i] || rivers[i]?.Regime == RiverRegime.Permanent);
+        long?[] seasonalWater = Distances(
+            terrain, walk, i => lakeside[i] || rivers[i]?.Regime is RiverRegime.Permanent or RiverRegime.Seasonal);
+        long?[] trade = Distances(terrain, walk, i => navigable[i] || harbours[i]
+            || HasNeighbour(terrain, i, n => navigable[n] && terrain.Cells[n].IsOpenWater));
+
         var sites = new SiteView[elevations.Length];
         for (int index = 0; index < sites.Length; index++)
         {
             CellView cell = terrain.Cells[index];
-            long slope = terrain.SlopePpm(index % width, index / width);
-            int depth = cell.IsOpenWater ? Math.Max(0, drainage.SurfacesCm[index] - elevations[index]) : 0;
-            bool bigRiver = river[index] && drainage.Catchments[index] >= NavigableRiverCells;
-            sites[index] = default; // Placeholder until Hydrology.
+            RiverSegment? river = rivers[index];
+            bool floodplain = floodplains[index] != Floodplain.None && !cell.IsOpenWater;
+            var score = new SiteScore(
+                Nearness(freshwater[index], WaterReachCm),
+                cell.FertilityPpm,
+                cell.IsOpenWater ? 0 : (int)(PpmAccrual.Scale - Landscape.Between(slopes[index], 20_000, 150_000)),
+                Nearness(trade[index], TradeReachCm),
+                floodplain ? (int)PpmAccrual.Scale : 0);
+            sites[index] = new SiteView(
+                slopes[index], drainage.Catchments[index], depths[index],
+                river?.Regime, river?.MeanFlowLps ?? 0, river?.DryFlowLps ?? 0,
+                freshwater[index], seasonalWater[index], walk[index], cell.IsOpenWater ? RiverCrossing.None : Crossing(river, slopes[index]),
+                floodplain, navigable[index], harbours[index], score);
         }
 
         return new SiteMap(terrain, sites);
@@ -149,15 +174,43 @@ public sealed class SiteMap
         return (int)(LevelWalkSeconds * coverPercent * (PpmAccrual.Scale + 4 * slopePpm) / (100 * PpmAccrual.Scale));
     }
 
-    /// <summary>Breadth-first walk from every freshwater cell over walkable land.</summary>
-    private static long?[] FreshwaterDistances(TerrainMap terrain, bool[] river, int?[] walk)
+    private static RiverCrossing Crossing(RiverSegment? river, long slopePpm) => river switch
+    {
+        null or { Regime: RiverRegime.DryBed } => RiverCrossing.None,
+        { WidthCm: >= HardCrossingWidthCm } => RiverCrossing.Hard,
+        _ => slopePpm >= HardCrossingSlopePpm ? RiverCrossing.Hard : RiverCrossing.Ford,
+    };
+
+    /// <summary>Drop of the ground along a segment. A segment that leaves the map has none.</summary>
+    private static long FallPpm(TerrainMap terrain, RiverSegment river)
+    {
+        int column = (int)(river.X2Cm / WorldScale.CmPerCell);
+        int row = (int)(river.Y2Cm / WorldScale.CmPerCell);
+        terrain.TryCell((int)(river.X1Cm / WorldScale.CmPerCell), (int)(river.Y1Cm / WorldScale.CmPerCell), out CellView from);
+        if (!terrain.TryCell(column, row, out CellView to))
+        {
+            return 0;
+        }
+
+        // Into a lake or the sea, the bed drops away below the surface, which boats do not notice.
+        bool diagonal = river.X1Cm != river.X2Cm && river.Y1Cm != river.Y2Cm;
+        return to.IsOpenWater || from.IsOpenWater ? 0
+            : ((long)from.ElevationCm - to.ElevationCm) * (diagonal ? 71 : 100);
+    }
+
+    /// <summary>Falls evenly from one million on the spot to zero at the reach, or where there is no way.</summary>
+    private static int Nearness(long? distanceCm, long reachCm) =>
+        (int)(PpmAccrual.Scale - Landscape.Between(distanceCm ?? reachCm, 0, reachCm));
+
+    /// <summary>Breadth-first walk from every walkable source cell over walkable land.</summary>
+    private static long?[] Distances(TerrainMap terrain, int?[] walk, Func<int, bool> isSource)
     {
         int width = terrain.WidthCells;
         var distances = new long?[walk.Length];
         var open = new Queue<int>();
         for (int index = 0; index < walk.Length; index++)
         {
-            if (walk[index] is not null && (river[index] || HasNeighbour(terrain, index, Biomes.Lake)))
+            if (walk[index] is not null && isSource(index))
             {
                 distances[index] = 0;
                 open.Enqueue(index);
@@ -182,12 +235,12 @@ public sealed class SiteMap
         return distances;
     }
 
-    private static bool HasNeighbour(TerrainMap terrain, int index, string biomeKey)
+    private static bool HasNeighbour(TerrainMap terrain, int index, Func<int, bool> matches)
     {
         foreach (var (x, y) in Orthogonal)
         {
-            if (terrain.TryCell(index % terrain.WidthCells + x, index / terrain.WidthCells + y, out CellView cell)
-                && cell.BiomeKey == biomeKey)
+            if (terrain.TryCell(index % terrain.WidthCells + x, index / terrain.WidthCells + y, out _)
+                && matches(index + y * terrain.WidthCells + x))
             {
                 return true;
             }
