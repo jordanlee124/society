@@ -48,7 +48,7 @@ Use the [canonical encoding](simulation-contract.md) and the [2 × 2 view](view-
 
 Before P1.6 compare uninterrupted runs and in-memory checkpoints. From P1.6 each authoritative feature includes its own serialisation, corruption checks and continuation test in the same change.
 
-For P1.6 add a test-only system. Every tick it draws using the world seed, tick, subject 7, test domain 0, slot 0 and retry 0. XOR the result into a saved 64-bit accumulator. Allocate a test ID every third tick. At tick 19 schedule work for tick 25. Save at tick 23 and exit. In a fresh process compare tick 24's draw, next allocated ID, tick 25 event and tick 168 accumulator and hashes against the uninterrupted run. Omit the accumulator in a negative fixture and require rejection or detected divergence. Verify corrupt payloads, unknown versions and an interrupted temporary write leave the previous save loadable.
+For P1.6 run the [save and replay acceptance checks](save-contract.md). Exercise both the normal runner and the separate test executable with changing state. Compare an uninterrupted run to a writer that exits at tick 23 and a new reader that continues to tick 168. Include mismatch, corruption and interrupted-write tests.
 
 ## Performance checkpoints
 
