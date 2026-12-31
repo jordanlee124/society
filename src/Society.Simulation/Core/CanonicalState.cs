@@ -80,11 +80,17 @@ public static class CanonicalState
                 .EndObject();
         }
 
-        // No generation settings exist until P1.3. Dimensions are separate fields.
-        return writer.EndArray()
+        writer.EndArray()
             .Key("schemaVersion").Number(WorldState.SchemaVersion)
             .Key("seed").Number(world.Seed)
-            .Key("settings").BeginObject().EndObject()
+            .Key("settings").BeginObject();
+        // A hand-built map has no generation settings. Dimensions are separate fields.
+        if (world.Settings is { } settings)
+        {
+            writer.Key("coastline").Bool(settings.HasCoastline);
+        }
+
+        return writer.EndObject()
             .Key("widthCells").Number(world.Terrain.WidthCells)
             .EndObject().ToArray();
     }

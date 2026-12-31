@@ -1,13 +1,16 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Society.Simulation;
 
 const string Usage = """
     Usage:
-      Society.Headless [--seed N] [--width N] [--height N] [--ticks N] [--every N] [--dump DIR] [QUERY]
+      Society.Headless [--seed N] [--width N] [--height N] [--coast on|off]
+                       [--ticks N] [--every N] [--dump DIR] [QUERY]
       Society.Headless --fixture tiny [--ticks N] [--every N] [--dump DIR] [QUERY]
       Society.Headless --compare LEFT RIGHT
 
+      --coast      give one side of the generated map a coastline (default on)
       --every N    also report a checkpoint every N ticks (default 0, final tick only)
       --dump DIR   write canonical state for each checkpoint to DIR/tick-N.json
       --cell C,R   QUERY: print the cell at a column and row of the final tick
@@ -34,13 +37,13 @@ catch (Exception error) when (error is ArgumentException or FormatException or O
 
 static int Simulate(RunOptions options)
 {
-    // Uniform placeholder terrain until P1.3 supplies the generator.
     WorldState world = options.UseFixture
         ? WorldFixtures.CreateTinyWorld()
-        : new WorldState(options.Seed, TerrainMap.CreateFlat(options.Width, options.Height));
+        : WorldState.Generate(options.Seed, options.Width, options.Height, options.Settings);
     var simulation = new WorldSimulation(world);
     Console.WriteLine(
-        $"rules={SimulationInfo.RulesVersion} seed={world.Seed} width={world.Terrain.WidthCells} height={world.Terrain.HeightCells}");
+        $"rules={SimulationInfo.RulesVersion} seed={world.Seed} width={world.Terrain.WidthCells} height={world.Terrain.HeightCells} "
+            + $"terrain={Encoding.UTF8.GetString(TerrainSummary.Encode(world.Terrain))}");
 
     while (world.Tick < options.Ticks)
     {
@@ -124,6 +127,8 @@ static int Compare(string left, string right)
 
 internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks, ulong Every, string? DumpDirectory)
 {
+    public TerrainSettings Settings { get; private init; } = new();
+
     public bool UseFixture { get; private init; }
 
     public (int Column, int Row)? Cell { get; private init; }
@@ -146,6 +151,15 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks
                 "--seed" => options with { Seed = Unsigned(value) },
                 "--width" => options with { Width = Dimension(value) },
                 "--height" => options with { Height = Dimension(value) },
+                "--coast" => options with
+                {
+                    Settings = new TerrainSettings(value switch
+                    {
+                        "on" => true,
+                        "off" => false,
+                        _ => throw new ArgumentException($"--coast takes on or off, not '{value}'."),
+                    }),
+                },
                 "--ticks" => options with { Ticks = Unsigned(value) },
                 "--every" => options with { Every = Unsigned(value) },
                 "--dump" => options with { DumpDirectory = value },
@@ -157,9 +171,9 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks
             };
         }
 
-        if (options.UseFixture && args.Any(a => a is "--seed" or "--width" or "--height"))
+        if (options.UseFixture && args.Any(a => a is "--seed" or "--width" or "--height" or "--coast"))
         {
-            throw new ArgumentException("A fixture has its own seed and dimensions.");
+            throw new ArgumentException("A fixture has its own seed, dimensions and terrain.");
         }
 
         WorldScale.ValidateDimensions(options.Width, options.Height);

@@ -110,6 +110,8 @@ public class HeadlessRunnerTests
     [InlineData("--ticks")]
     [InlineData("--fixture", "huge")]
     [InlineData("--fixture", "tiny", "--seed", "1")]
+    [InlineData("--coast", "maybe")]
+    [InlineData("--fixture", "tiny", "--coast", "on")]
     [InlineData("--cell", "1")]
     [InlineData("--cell", "1,4294967296")]
     public async Task InvalidArgumentsFailWithUsage(params string[] arguments)

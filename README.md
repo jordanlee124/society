@@ -30,7 +30,7 @@ godot --headless --path src/Society.Game --quit-after 3  # load the main scene a
 godot --path src/Society.Game                            # open the game window
 ```
 
-The runner prints a root digest and one per subsystem at each checkpoint. Add `--dump DIR` to keep the canonical state, then `--compare LEFT RIGHT` to list the fields that differ between two dumps. Terrain is a flat placeholder until P1.3. Query a cell of the shared fixture with `--fixture tiny --cell 1,0` or `--fixture tiny --at-cm 9999,0`.
+The runner prints a root digest and one per subsystem at each checkpoint. Add `--dump DIR` to keep the canonical state, then `--compare LEFT RIGHT` to list the fields that differ between two dumps. The first line summarises the generated terrain. Use `--coast off` for an inland region without sea. Soil, biomes, lakes and rivers arrive in P1.4, so land is listed as grass with zero fertility until then. Query a cell of the shared fixture with `--fixture tiny --cell 1,0` or `--fixture tiny --at-cm 9999,0`.
 
 Build before launching Godot, because it loads the compiled C# assembly. These commands are verified on Linux x64. Windows is untested.
 

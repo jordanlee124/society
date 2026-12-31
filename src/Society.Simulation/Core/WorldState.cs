@@ -20,14 +20,22 @@ public sealed class WorldState
     private readonly List<HistoryEvent> _events = [];
     private bool _tickOpen;
 
-    public WorldState(ulong seed, TerrainMap terrain)
+    /// <param name="settings">How the terrain was generated, or null for a hand-built map.</param>
+    public WorldState(ulong seed, TerrainMap terrain, TerrainSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(terrain);
         Seed = seed;
         Terrain = terrain;
+        Settings = settings;
     }
 
+    /// <summary>A new world at tick 0 with generated terrain.</summary>
+    public static WorldState Generate(ulong seed, int widthCells, int heightCells, TerrainSettings settings) =>
+        new(seed, TerrainGenerator.Generate(seed, widthCells, heightCells, settings), settings);
+
     public ulong Seed { get; }
+
+    public TerrainSettings? Settings { get; }
 
     public ulong Tick { get; private set; }
 
