@@ -49,7 +49,7 @@ Agree on concrete types per task. These boundaries keep work divisible.
 
 ## Storage and routes
 
-Commit at tick boundaries. Store a versioned, compressed WorldSave with the complete authoritative state defined in P1.2a. Validate integrity, versions and content before replacing a live world. Write to a temporary file in the same directory, flush, then atomically replace the prior save. Retain a recoverable prior generation. Migrate explicitly or return a clear incompatibility error.
+The [P1.6 save contract](save-contract.md) defines the compressed WorldSave format, exact version checks, atomic replacement and host handoff. Save only committed boundaries. A failed load leaves the running world untouched.
 
 Store chosen itineraries, progress, reservations and scheduled reroutes. Route lookup caches are disposable. Key them by endpoints, mode, load, network and cost revisions and all other route inputs. Apply the same stable path tie break on cache hit or miss. Invalidate after cost or topology changes. Compare warm, cold and disabled caches across a reload and a bridge closure.
 
