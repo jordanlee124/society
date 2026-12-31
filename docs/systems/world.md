@@ -39,22 +39,22 @@ Catchment area decides where a channel can form. Climate decides how much water 
 
 1. **Evaporation.** With temperature `t` in tenths of a degree, floored at zero, potential evaporation is `E = 300 + 25 × t / 10 + t³ / 20,000` mm per year. This and the next step follow Turc's formula.
 2. **Runoff.** Wetness is `W = 1,000 × rain / E`. Land evaporates `1,000 × rain / √(900,000 + W²)` mm, at most the rain. The rest runs off. Rain rises by 80 mm per 100 m of height, so hills yield far more than the plains below. A lake cell instead yields `rain − E`, which can be negative. One millimetre over a cell is 10 m³.
-3. **Dry season.** Groundwater feeds rivers when rain fails. The dry-season rate is a share of runoff that rises evenly from 0% at `W = 400` to 50% at `W = 1,500`. A lake with negative yield loses the full amount in both seasons.
+3. **Dry season.** Groundwater feeds rivers when rain fails. The dry-season rate is a share of runoff that rises evenly from 0% at `W = 400` to 50% at `W = 1,500`. A lake with negative yield loses the full amount in both seasons, summed over the lake and taken where it drains.
 4. **Seepage.** A channel cell outside open water loses water to dry ground: nothing at `W = 700` or above, rising evenly to 31,536 m³ per year (1 litre per second) at `W = 350` or below. The loss is the same in both seasons.
-5. **Routing.** In reverse pop order each cell passes `max(0, inflow + own yield − seepage)` to its parent, once for the mean and once for the dry season. Tributaries therefore add to the river they join, small streams die out in deserts, and a river with enough water from wet mountains crosses them. Sea only receives. Record what each cell removes, so that all runoff equals flow reaching the sea or map edge plus losses.
+5. **Routing.** In reverse pop order each cell passes `max(0, inflow + own yield − seepage)` to its parent, once for the mean and once for the dry season. Tributaries therefore add to the river they join, small streams die out in deserts, and a river with enough water from wet mountains crosses them. Sea only receives. A connected lake that would evaporate more than it receives in an average year never fills to its outlet. Its bed is a **salt pan**: land without fertility, fresh water or building ground. Record what each cell removes, so that all runoff equals flow reaching the sea or map edge plus losses.
 6. **Regime.** Divide by 31,536 for litres per second. A segment is **permanent** with a dry-season flow of at least 5, **seasonal** with a mean of at least 1, and otherwise a **dry bed**. Channel width is 16 cm × √(mean flow).
 
 ### What rivers change
 
 | Consumer | Rule |
 | --- | --- |
-| Fresh water | Lakes and permanent rivers are reliable. Report the walk to seasonal water separately and never treat it as year-round supply |
+| Fresh water | Lakes that overflow in an average year and permanent rivers are reliable. Report the walk to seasonal water separately and never treat it as year-round supply |
 | Floodplain | Dry land at most 2 m above, and at most eight cells upstream of, a lake or a river with a mean flow of at least 100 litres per second |
-| Fertility | A floodplain on reliable water ignores the rain limit and then recovers a third of what is missing. One on a seasonal river only recovers a sixth |
+| Fertility | A floodplain on reliable water ignores the rain limit and then recovers a third of what is missing, scaled by warmth. One on a seasonal river only recovers a sixth |
 | Biome | A floodplain on reliable water in a desert climate is grass. Wetland needs reliable water |
 | Crossing | A dry bed adds no time. A flowing river can be forded unless it is at least 10 m wide or runs through slopes of 15% or more, which need a bridge or boat |
-| Navigation | A river with a dry-season flow of at least 2,000 litres per second and a fall of at most 1% along the segment carries boats all year |
-| Settlement | Score water, food, building ground, trade and flood risk separately for [site selection](settlements.md). Land 2 km or more from reliable water is unsuitable |
+| Navigation | A river with a dry-season flow of at least 2,000 litres per second and a fall of at most 1% along the segment, measured to the water surface where it meets a lake or the sea, carries boats all year |
+| Settlement | Score water, food, building ground, trade and flood risk separately for [site selection](settlements.md). Land 2 km or more from reliable water is unsuitable, as is a slope of 15% or more. Slopes up to 2% score full ground, and trade counts within 5 km of a navigable river or harbour. The total weighs water 30%, food 30%, ground 20% and trade 20%, less 15% on a floodplain |
 
 ## Checks
 

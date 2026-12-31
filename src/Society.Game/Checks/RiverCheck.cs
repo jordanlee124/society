@@ -100,7 +100,8 @@ public partial class RiverCheck : Node
         {
             Describe("seasonal", turning);
             Frame(turning.Outflow, CloseZoom);
-            (await Capture("seasonal")).Dispose();
+            using Image image = await Capture("seasonal");
+            ExpectStyles(image, rivers);
         }
         else
         {
@@ -157,7 +158,10 @@ public partial class RiverCheck : Node
         {
             Input.ParseInputEvent(new InputEventMouseButton
             {
-                Position = middle, GlobalPosition = middle, ButtonIndex = MouseButton.Left, Pressed = pressed,
+                Position = middle,
+                GlobalPosition = middle,
+                ButtonIndex = MouseButton.Left,
+                Pressed = pressed,
             });
         }
 
@@ -183,8 +187,60 @@ public partial class RiverCheck : Node
             {
                 Expect($"{name}: colour in the middle of {Cell(river)} is {actual}",
                     actual == RiverStyle.Rgb(river.Regime).ToString("x6", CultureInfo.InvariantCulture));
+                // Whole pixels are counted, and one crossed corner to corner is 1.41 px long.
+                double drawn = DrawnWidth(image, position, river);
+                double wanted = RiverStyle.WidthPixels(river, Canvas.Camera.PixelsPerCell);
+                Expect($"{name}: {Cell(river)} is drawn {drawn:0.0} px wide, expected {wanted:0.0}", Math.Abs(drawn - wanted) <= Math.Sqrt(2));
             }
         }
+    }
+
+    /// <summary>Walks from the middle of a segment to both banks, square to its course.</summary>
+    private static double DrawnWidth(Image image, Vector2 middle, RiverSegment river)
+    {
+        const float Step = 0.1f;
+        Vector2 across = new Vector2(river.Y1Cm - river.Y2Cm, river.X2Cm - river.X1Cm).Normalized();
+        return Bank(across) + Bank(-across);
+
+        double Bank(Vector2 direction)
+        {
+            float distance = 0;
+            while (distance < 100 && IsColour(image, middle + direction * (distance + Step), river.Regime))
+            {
+                distance += Step;
+            }
+
+            return distance;
+        }
+    }
+
+    /// <summary>Permanent rivers run unbroken through every segment. Seasonal ones show dashes and gaps.</summary>
+    private void ExpectStyles(Image image, IReadOnlyList<RiverSegment> rivers)
+    {
+        foreach (RiverRegime regime in new[] { RiverRegime.Permanent, RiverRegime.Seasonal })
+        {
+            Vector2[] middles = [.. rivers.Where(river => river.Regime == regime)
+                .Select(river => Canvas.Camera!.CmToScreen((river.X1Cm + river.X2Cm) / 2, (river.Y1Cm + river.Y2Cm) / 2))
+                .Select(at => new Vector2((float)at.X, (float)at.Y))
+                .Where(at => new Rect2(Vector2.Zero, Canvas.Size).Grow(-4).HasPoint(at))];
+            int drawn = middles.Count(at => IsColour(image, Canvas.GlobalPosition + at, regime));
+            string result = $"seasonal: {drawn} of {middles.Length} {RiverStyle.Name(regime)} midpoints are coloured";
+            if (regime == RiverRegime.Seasonal && middles.Length < 8)
+            {
+                GD.Print($"{result}, too few to judge the dashes.");
+                continue;
+            }
+
+            Expect(result, regime == RiverRegime.Permanent ? drawn == middles.Length : drawn > 0 && drawn < middles.Length);
+        }
+    }
+
+    /// <summary>Whether a pixel is at least about half covered by the line.</summary>
+    private static bool IsColour(Image image, Vector2 at, RiverRegime regime)
+    {
+        Color actual = image.GetPixel((int)at.X, (int)at.Y);
+        int rgb = RiverStyle.Rgb(regime);
+        return Math.Abs(actual.R8 - (rgb >> 16)) + Math.Abs(actual.G8 - (rgb >> 8 & 255)) + Math.Abs(actual.B8 - (rgb & 255)) < 110;
     }
 
     private void Describe(string name, Junction junction)

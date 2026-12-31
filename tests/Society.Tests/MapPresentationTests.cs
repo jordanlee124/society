@@ -28,7 +28,7 @@ public class MapPresentationTests
     [Fact]
     public void EveryBiomeHasItsOwnColourAndUnknownKeysAreRejected()
     {
-        string[] keys = ["sea", "lake", "grass", "forest", "rock", "desert", "wetland", "tundra"];
+        string[] keys = ["sea", "lake", "grass", "forest", "rock", "desert", "wetland", "tundra", "salt-pan"];
 
         Assert.Equal(keys.Length, keys.Select(TerrainPalette.RgbOf).Distinct().Count());
         Assert.Throws<ArgumentException>(() => TerrainPalette.RgbOf("Grass"));

@@ -92,9 +92,32 @@ public class HydrologyTests
         long[] losses = Hydrology.Of(basin, drainage).Losses.ToArray();
         int[] lake = [.. Enumerable.Range(0, losses.Length)
             .Where(i => basin.Cells[i].ElevationCm < drainage.SurfacesCm[i])];
-        // The river crosses the lake, whose cells evaporate 1,606 mm more than their rain over 10,000 m².
-        Assert.InRange(lake.Max(i => losses[i]), 16_050, 16_070);
+        // The river fills the lake, whose cells evaporate 1,606 mm more than their rain over 10,000 m². A few shore
+        // cells spill down the valley side by themselves, where the river cannot make up their loss.
+        Assert.InRange(lake.Sum(i => losses[i]), lake.Length * 16_060L * 98 / 100, lake.Length * 16_070L);
         AssertBalances(basin);
+    }
+
+    [Theory]
+    [InlineData(60, Biomes.Lake)]
+    [InlineData(0, Biomes.SaltPan)]
+    public void DesertBasinIsALakeOnlyIfARiverFillsIt(int hillRows, string expected)
+    {
+        TerrainMap bare = DesertRiver(hillRows, Wet, basin: true);
+        ReadOnlySpan<int> surfaces = Drainage.Of(bare).SurfacesCm;
+        TerrainMap map = Landscape.Resolve(0, bare);
+        for (int i = 0; i < surfaces.Length; i++)
+        {
+            Assert.Equal(bare.Cells[i].ElevationCm < surfaces[i], map.Cells[i].BiomeKey == expected);
+        }
+
+        SiteMap sites = SiteMap.Of(map);
+        Assert.True(sites.TryCell(30, 110, out SiteView bed));
+        Assert.True(sites.TryCell(24, 110, out SiteView shore));
+        bool fresh = expected == Biomes.Lake;
+        Assert.Equal(fresh ? 0L : null, shore.FreshwaterDistanceCm);
+        Assert.Equal(fresh, bed.WaterDepthCm > 0);
+        Assert.False(bed.Score.IsSuitable);
     }
 
     [Theory]
@@ -102,6 +125,7 @@ public class HydrologyTests
     [InlineData(42)]
     [InlineData(8760)]
     [InlineData(16)]
+    [InlineData(7)]
     public void WaterIsConservedOnGeneratedMaps(ulong seed) => AssertBalances(RegionalMaps.Of(seed));
 
     [Fact]
@@ -302,6 +326,8 @@ public class HydrologyTests
         var inflows = new long[mean.Length];
         long gained = 0;
         long arrived = 0;
+        // Evaporation gathers downstream through each lake and is owed by its last cell.
+        var owed = new long[mean.Length];
         for (int i = 0; i < mean.Length; i++)
         {
             int parent = drainage.Parents[i];
@@ -315,7 +341,7 @@ public class HydrologyTests
             }
         }
 
-        for (int i = 0; i < mean.Length; i++)
+        foreach (int i in drainage.Order.ToArray().Reverse())
         {
             CellView cell = map.Cells[i];
             bool sea = cell.BiomeKey == Biomes.Sea;
@@ -326,6 +352,19 @@ public class HydrologyTests
             long demand = lake ? Math.Max(0, -yield)
                 : !sea && drainage.Catchments[i] >= Drainage.RiverCells ? Seepage(Wetness(cell))
                 : 0;
+            if (lake)
+            {
+                owed[i] += demand;
+                int parent = drainage.Parents[i];
+                bool last = parent == Drainage.NoParent || drainage.SurfacesCm[parent] != drainage.SurfacesCm[i]
+                    || map.Cells[parent].ElevationCm >= drainage.SurfacesCm[parent];
+                demand = last ? owed[i] : 0;
+                if (!last)
+                {
+                    owed[parent] += owed[i];
+                }
+            }
+
             long available = inflows[i] + Math.Max(0, yield);
             gained += Math.Max(0, yield);
 

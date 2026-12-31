@@ -12,9 +12,9 @@ public class TerrainGeneratorTests
     // Recorded on Linux x64 under rules version 3, when P1.4 made rivers depend on climate. Version 2 had eroded land, water, soil, biomes and deposits.
     // Explain any change and bump the rules version.
     [Theory]
-    [InlineData(0, "c6e63f24ce796da80dc2cba6f3d2be30fc82222a97f6eb38e8e5005aa772513b")]
+    [InlineData(0, "7a1c4f28e4ee219b03d30eed1d73ce614a5cb318cefaf19a135fd9b6f2d01927")]
     [InlineData(42, "6ad0ce91dba94b694e70b25fd596ae46aa6ef127dbb911483527b3c21b14dfe2")]
-    [InlineData(8760, "6164ed7b890f88f905ce9ce00e0892196f7632f64accc65487f9d4530d833d6c")]
+    [InlineData(8760, "59030dcd1165c0bab45b3925aa386127b320738881ca3e4c7f228b0de3f4c599")]
     public void RegionalMapsMatchReferenceDigests(ulong seed, string terrainDigest)
     {
         StateDigests digests = CanonicalState.Digest(new WorldState(seed, RegionalMaps.Of(seed), Coast));

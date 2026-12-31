@@ -35,8 +35,10 @@ internal static class Landscape
         int height = bare.HeightCells;
         int[] elevations = [.. bare.Cells.Select(c => c.ElevationCm)];
         Drainage drainage = Drainage.Of(bare);
-        List<RiverSegment> rivers = drainage.Rivers(elevations, Hydrology.Of(bare, drainage));
-        Floodplain[] floodplains = drainage.Floodplains(elevations, drainage.BySource(rivers));
+        Hydrology hydrology = Hydrology.Of(bare, drainage);
+        List<RiverSegment> rivers = drainage.Rivers(elevations, hydrology);
+        bool[] lakes = [.. elevations.Select((e, i) => e < drainage.SurfacesCm[i] && !hydrology.DriedLakes[i])];
+        Floodplain[] floodplains = drainage.Floodplains(elevations, drainage.BySource(rivers), lakes);
         var soil = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Soil, 64, 4, width, height);
         var woods = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Woodland, 64, 3, width, height);
         var groves = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Groves, 10, 3, width, height);
@@ -54,7 +56,13 @@ internal static class Landscape
                     continue;
                 }
 
-                if (elevations[index] < drainage.SurfacesCm[index])
+                if (hydrology.DriedLakes[index])
+                {
+                    cells[index] = cell with { FertilityPpm = 0, BiomeKey = Biomes.SaltPan, IsOpenWater = false };
+                    continue;
+                }
+
+                if (lakes[index])
                 {
                     cells[index] = cell with { FertilityPpm = 0, BiomeKey = Biomes.Lake, IsOpenWater = true };
                     continue;
@@ -79,7 +87,7 @@ internal static class Landscape
 
     /// <summary>
     /// Product of rain, warmth, slope and soil limits. A reliable floodplain needs no rain and recovers a third of
-    /// what is missing. A seasonal one recovers a sixth.
+    /// what is missing. A seasonal one recovers a sixth. Cold slows both.
     /// </summary>
     internal static int Fertility(CellView cell, long slopePpm, int soilNoise, Floodplain floodplain)
     {

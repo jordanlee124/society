@@ -11,6 +11,7 @@ public class LandscapeTests
 
     // The enum is internal, so public test parameters carry it as a number.
     private const int None = (int)Floodplain.None;
+    private const int Seasonal = (int)Floodplain.Seasonal;
     private const int Reliable = (int)Floodplain.Reliable;
 
     [Theory]
@@ -23,6 +24,9 @@ public class LandscapeTests
     [InlineData(120, 800, 15_000, Dense, Reliable, Biomes.Wetland)]
     [InlineData(120, 800, 15_001, Open, Reliable, Biomes.Grass)]
     [InlineData(120, 499, 0, Open, Reliable, Biomes.Grass)]
+    [InlineData(150, 399, 0, Dense, Reliable, Biomes.Grass)]
+    [InlineData(150, 399, 0, Dense, Seasonal, Biomes.Desert)]
+    [InlineData(120, 800, 0, Open, Seasonal, Biomes.Grass)]
     public void BiomeFollowsClimateSlopeAndWater(
         int temperature, int rain, long slope, int woodland, int floodplain, string expected) =>
         Assert.Equal(expected, Landscape.Biome(Land(temperature, rain), slope, woodland, (Floodplain)floodplain));
@@ -41,6 +45,17 @@ public class LandscapeTests
         Assert.Equal(0, Landscape.Fertility(Land(-5, 800), 0, Open, Floodplain.Reliable));
         Assert.True(Landscape.Fertility(Land(120, 300), 0, Open, Floodplain.Reliable) > Landscape.Fertility(Land(120, 300), 0, Open, Floodplain.None));
     }
+
+    [Theory]
+    // 300 mm is a third of the way from 150 to 600 mm, and 6 °C halves growth.
+    [InlineData(120, 300, None, 333_333)]
+    [InlineData(120, 300, Seasonal, 444_444)]
+    [InlineData(120, 300, Reliable, 1_000_000)]
+    [InlineData(60, 300, None, 166_666)]
+    [InlineData(60, 300, Seasonal, 236_111)]
+    [InlineData(60, 300, Reliable, 583_333)]
+    public void OnlyReliableWaterReplacesRain(int temperature, int rain, int floodplain, int expected) => Assert.InRange(
+        Landscape.Fertility(Land(temperature, rain), 0, Open, (Floodplain)floodplain), expected - 20, expected + 20);
 
     [Fact]
     public void GeneratedLandIsConsistent()

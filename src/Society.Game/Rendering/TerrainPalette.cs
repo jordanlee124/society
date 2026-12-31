@@ -14,6 +14,7 @@ public static class TerrainPalette
         (Biomes.Forest, 0x3F7048),
         (Biomes.Wetland, 0x5E9A8B),
         (Biomes.Desert, 0xDFC78C),
+        (Biomes.SaltPan, 0xF3EDE2),
         (Biomes.Tundra, 0xD0DAD8),
         (Biomes.Rock, 0x8D8780),
     ];

@@ -48,8 +48,11 @@ public static class Biomes
     public const string Wetland = "wetland";
     public const string Tundra = "tundra";
 
+    /// <summary>Bed of a lake that would lose more water than it gets. Barren, and never a water source.</summary>
+    public const string SaltPan = "salt-pan";
+
     public static bool IsKnown(string? key) =>
-        key is Sea or Lake or Grass or Forest or Rock or Desert or Wetland or Tundra;
+        key is Sea or Lake or Grass or Forest or Rock or Desert or Wetland or Tundra or SaltPan;
 
     public static bool IsOpenWater(string key) => key is Sea or Lake;
 }

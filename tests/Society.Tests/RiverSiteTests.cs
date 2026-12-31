@@ -70,6 +70,21 @@ public class RiverSiteTests
         Assert.Equal(expected, site.IsNavigable);
     }
 
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    [InlineData(5_000, false)]
+    public void BoatsCannotClimbFromTheSea(int bankCm, bool expected)
+    {
+        var bank = new CellView(bankCm, 120, 800, 0, Biomes.Grass, false);
+        SiteMap sites = SiteMap.Of(TerrainMap.Create(
+            2, 1, [bank, new CellView(-3_000, 120, 800, 0, Biomes.Sea, true)],
+            [new RiverSegment(5_000, 5_000, 15_000, 5_000, 2_000, 2_000)]));
+
+        Assert.True(sites.TryCell(0, 0, out SiteView site));
+        Assert.Equal(expected, site.IsNavigable);
+    }
+
     [Fact]
     public void SeasonalWaterAloneIsUnsuitable()
     {
@@ -157,7 +172,7 @@ public class RiverSiteTests
                 int column = i % map.WidthCells;
                 int row = i / map.WidthCells;
                 // Rock and tundra outrank every rule about water.
-                if (cell.IsOpenWater || cell.AnnualRainMm >= 250 + cell.TemperatureDeciC
+                if (cell.IsOpenWater || cell.BiomeKey == Biomes.SaltPan || cell.AnnualRainMm >= 250 + cell.TemperatureDeciC
                     || cell.TemperatureDeciC < 15 || map.SlopePpm(column, row) >= 250_000)
                 {
                     continue;

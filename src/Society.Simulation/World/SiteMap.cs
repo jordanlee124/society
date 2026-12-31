@@ -19,7 +19,7 @@ public enum RiverCrossing
 /// </summary>
 /// <param name="WaterPpm">Falls from full at reliable fresh water to zero 2 km away. Seasonal water does not count.</param>
 /// <param name="FoodPpm">Soil fertility.</param>
-/// <param name="GroundPpm">Falls from full on slopes of 2% to zero at 15%.</param>
+/// <param name="GroundPpm">Falls from full on slopes of 2% to zero at 15%. None on a salt pan.</param>
 /// <param name="TradePpm">Falls from full at a navigable river or harbour to zero 5 km away.</param>
 /// <param name="FloodRiskPpm">Full on a floodplain. Counts against the site.</param>
 public readonly record struct SiteScore(int WaterPpm, int FoodPpm, int GroundPpm, int TradePpm, int FloodRiskPpm)
@@ -94,7 +94,8 @@ public sealed class SiteMap
         int[] elevations = [.. terrain.Cells.Select(c => c.ElevationCm)];
         Drainage drainage = Drainage.Of(terrain);
         RiverSegment?[] rivers = drainage.BySource(terrain.Rivers);
-        Floodplain[] floodplains = drainage.Floodplains(elevations, rivers);
+        Floodplain[] floodplains = drainage.Floodplains(
+            elevations, rivers, [.. terrain.Cells.Select(c => c.BiomeKey == Biomes.Lake)]);
 
         var slopes = new long[elevations.Length];
         var depths = new int[elevations.Length];
@@ -108,7 +109,7 @@ public sealed class SiteMap
             depths[index] = cell.IsOpenWater ? Math.Max(0, drainage.SurfacesCm[index] - elevations[index]) : 0;
             walk[index] = WalkSeconds(cell, slopes[index]);
             navigable[index] = depths[index] >= NavigableDepthCm
-                || (rivers[index]?.DryFlowLps >= NavigableDryFlowLps && FallPpm(terrain, rivers[index]!.Value) <= NavigableFallPpm);
+                || (rivers[index]?.DryFlowLps >= NavigableDryFlowLps && FallPpm(terrain, drainage, rivers[index]!.Value) <= NavigableFallPpm);
             harbours[index] = walk[index] is not null && IsHarbour(terrain, index % width, index / width);
         }
 
@@ -128,7 +129,7 @@ public sealed class SiteMap
             var score = new SiteScore(
                 Nearness(freshwater[index], WaterReachCm),
                 cell.FertilityPpm,
-                cell.IsOpenWater ? 0 : (int)(PpmAccrual.Scale - Landscape.Between(slopes[index], 20_000, 150_000)),
+                cell.IsOpenWater || cell.BiomeKey == Biomes.SaltPan ? 0 : (int)(PpmAccrual.Scale - Landscape.Between(slopes[index], 20_000, 150_000)),
                 Nearness(trade[index], TradeReachCm),
                 floodplain ? (int)PpmAccrual.Scale : 0);
             sites[index] = new SiteView(
@@ -164,7 +165,7 @@ public sealed class SiteMap
         long coverPercent = cell.BiomeKey switch
         {
             Biomes.Grass => 100,
-            Biomes.Tundra => 120,
+            Biomes.Tundra or Biomes.SaltPan => 120,
             Biomes.Forest => 130,
             Biomes.Desert => 140,
             Biomes.Rock => 150,
@@ -181,8 +182,8 @@ public sealed class SiteMap
         _ => slopePpm >= HardCrossingSlopePpm ? RiverCrossing.Hard : RiverCrossing.Ford,
     };
 
-    /// <summary>Drop of the ground along a segment. A segment that leaves the map has none.</summary>
-    private static long FallPpm(TerrainMap terrain, RiverSegment river)
+    /// <summary>Drop of the ground or water surface along a segment. A segment that leaves the map has none.</summary>
+    private static long FallPpm(TerrainMap terrain, Drainage drainage, RiverSegment river)
     {
         int column = (int)(river.X2Cm / WorldScale.CmPerCell);
         int row = (int)(river.Y2Cm / WorldScale.CmPerCell);
@@ -192,10 +193,13 @@ public sealed class SiteMap
             return 0;
         }
 
-        // Into a lake or the sea, the bed drops away below the surface, which boats do not notice.
         bool diagonal = river.X1Cm != river.X2Cm && river.Y1Cm != river.Y2Cm;
-        return to.IsOpenWater || from.IsOpenWater ? 0
-            : ((long)from.ElevationCm - to.ElevationCm) * (diagonal ? 71 : 100);
+        return (Level(river.X1Cm, river.Y1Cm, from) - Level(river.X2Cm, river.Y2Cm, to)) * (diagonal ? 71 : 100);
+
+        // Boats ride on the surface of a lake or the sea, whatever the depth of its bed.
+        long Level(long xCm, long yCm, CellView cell) => cell.IsOpenWater
+            ? drainage.SurfacesCm[(int)(yCm / WorldScale.CmPerCell) * terrain.WidthCells + (int)(xCm / WorldScale.CmPerCell)]
+            : cell.ElevationCm;
     }
 
     /// <summary>Falls evenly from one million on the spot to zero at the reach, or where there is no way.</summary>

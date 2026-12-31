@@ -59,7 +59,7 @@ public static class CellReadout
         return rows;
     }
 
-    public static string Name(string biomeKey) => char.ToUpperInvariant(biomeKey[0]) + biomeKey[1..];
+    public static string Name(string biomeKey) => char.ToUpperInvariant(biomeKey[0]) + biomeKey[1..].Replace('-', ' ');
 
     private static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 }

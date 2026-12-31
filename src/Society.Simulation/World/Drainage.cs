@@ -212,7 +212,8 @@ public sealed class Drainage
     /// sizeable river it drains into. That water decides whether they are reliable.
     /// </summary>
     /// <param name="rivers">Segments by source cell, from <see cref="BySource"/>.</param>
-    internal Floodplain[] Floodplains(ReadOnlySpan<int> elevationsCm, ReadOnlySpan<RiverSegment?> rivers)
+    /// <param name="lakes">Cells that hold a lake. A salt pan is not one.</param>
+    internal Floodplain[] Floodplains(ReadOnlySpan<int> elevationsCm, ReadOnlySpan<RiverSegment?> rivers, ReadOnlySpan<bool> lakes)
     {
         const int SizeableFlowLps = 100;
         const int MaxSteps = 8;
@@ -223,7 +224,7 @@ public sealed class Drainage
         var steps = new int[_parents.Length];
         foreach (int index in _order)
         {
-            bool lake = elevationsCm[index] < _surfaces[index];
+            bool lake = lakes[index];
             bool fresh = !_sea[index] && (lake || rivers[index]?.MeanFlowLps >= SizeableFlowLps);
             int parent = _parents[index];
             water[index] = fresh ? index : parent == NoParent ? NoParent : water[parent];
@@ -232,7 +233,7 @@ public sealed class Drainage
                 && elevationsCm[index] - (long)_surfaces[water[index]] <= MaxRiseCm)
             {
                 int source = water[index];
-                result[index] = elevationsCm[source] < _surfaces[source] || rivers[source]?.Regime == RiverRegime.Permanent
+                result[index] = lakes[source] || rivers[source]?.Regime == RiverRegime.Permanent
                     ? Floodplain.Reliable
                     : Floodplain.Seasonal;
             }

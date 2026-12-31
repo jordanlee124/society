@@ -50,7 +50,7 @@ New worlds start paused at tick 0. The main scene alone calls `AdvanceFrame` onc
 
 `TryCellAtCm` rejects negative and upper-bound coordinates before dividing by 10,000 per the [scale rules](simulation-contract.md). Both lookups return false with default outputs on failure. Terrain revision starts at zero and increments on terrain or river changes. Drop caches on world replacement.
 
-Phase 1 keys are case-sensitive. Only `sea` and `lake` set `IsOpenWater`. Land keys are `grass`, `forest`, `rock`, `desert`, `wetland` and `tundra`. Reject unknown keys. Rivers are a separate immutable overlay.
+Phase 1 keys are case-sensitive. Only `sea` and `lake` set `IsOpenWater`. Land keys are `grass`, `forest`, `rock`, `desert`, `wetland`, `tundra` and `salt-pan`. Reject unknown keys. Rivers are a separate immutable overlay.
 
 ## Shared fixture
 

@@ -113,13 +113,13 @@ public class DrainageTests
         Assert.Equal(sources.Order(), sources);
         Assert.All(sources, i => Assert.True(drainage.Catchments[i] >= Drainage.RiverCells));
         Assert.Empty(Enumerable.Range(0, map.Cells.Length)
-            .Where(i => !map.Cells[i].IsOpenWater && drainage.Catchments[i] >= 1_000)
+            .Where(i => !map.Cells[i].IsOpenWater && map.Cells[i].BiomeKey != Biomes.SaltPan && drainage.Catchments[i] >= 1_000)
             .Except(sources));
         for (int i = 0; i < map.Cells.Length; i++)
         {
             CellView cell = map.Cells[i];
             Assert.Equal(
-                cell.BiomeKey == Biomes.Lake,
+                cell.BiomeKey is Biomes.Lake or Biomes.SaltPan,
                 cell.BiomeKey != Biomes.Sea && cell.ElevationCm < drainage.SurfacesCm[i]);
         }
 
