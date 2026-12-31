@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace Society.Simulation;
 
-/// <summary>Immutable terrain in row order. A change produces a new map with a higher revision.</summary>
+/// <summary>Immutable terrain in row order. The world assigns a higher revision when it adopts a change.</summary>
 public sealed class TerrainMap
 {
     private TerrainMap(
@@ -74,9 +74,11 @@ public sealed class TerrainMap
 
         Validate(value);
         return new TerrainMap(
-            WidthCells, HeightCells, checked(Revision + 1),
+            WidthCells, HeightCells, Revision,
             Cells.SetItem(row * WidthCells + column, value), Rivers);
     }
+
+    internal TerrainMap AtRevision(ulong revision) => new(WidthCells, HeightCells, revision, Cells, Rivers);
 
     private static void Validate(CellView cell)
     {

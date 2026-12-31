@@ -50,40 +50,57 @@ public class WorldSimulationTests
     }
 
     [Fact]
-    public void CommandsApplyInSequenceAtTheirBoundary()
+    public void CommandsOfDifferentKindsShareOneSequence()
     {
         WorldState world = EmptyWorld();
         var applied = new List<(ulong Tick, ulong Sequence)>();
-        var system = new RecordingSystem(StepPhase.Commands, "commands", context =>
-            applied.AddRange(context.TakeCommands("go").Select(c => (context.Boundary.Tick, c.Sequence))));
+        void Apply(StepContext context, PendingCommand command) =>
+            applied.Add((context.Boundary.Tick, command.Sequence));
 
-        Assert.True(world.TryEnqueue(new PendingCommand(2, 9, "go", default)));
-        Assert.True(world.TryEnqueue(new PendingCommand(2, 4, "go", default)));
-        Assert.True(world.TryEnqueue(new PendingCommand(1, 5, "go", default)));
-        Assert.False(world.TryEnqueue(new PendingCommand(3, 9, "go", default)));
-        Assert.False(world.TryEnqueue(new PendingCommand(0, 1, "go", default)));
-        new WorldSimulation(world, [system]).Run(3);
+        Assert.True(world.TryEnqueue(new PendingCommand(2, 9, "a", default)));
+        Assert.True(world.TryEnqueue(new PendingCommand(2, 4, "b", default)));
+        Assert.True(world.TryEnqueue(new PendingCommand(2, 7, "a", default)));
+        Assert.True(world.TryEnqueue(new PendingCommand(1, 5, "b", default)));
+        new WorldSimulation(world, null, [new RecordingHandler("a", Apply), new RecordingHandler("b", Apply)]).Run(3);
 
-        Assert.Equal([(1UL, 5UL), (2UL, 4UL), (2UL, 9UL)], applied);
+        Assert.Equal([(1UL, 5UL), (2UL, 4UL), (2UL, 7UL), (2UL, 9UL)], applied);
         Assert.Empty(world.PendingCommands);
-        Assert.False(world.TryEnqueue(new PendingCommand(2, 4, "go", default)));
     }
 
     [Fact]
-    public void StaleTargetsAndUnclaimedCommandsAreRecordedAsRejected()
+    public void DuplicateAndLateCommandsAreRefused()
     {
         WorldState world = EmptyWorld();
-        var claimed = new List<ulong>();
-        var system = new RecordingSystem(StepPhase.Commands, "commands", context =>
-            claimed.AddRange(context.TakeCommands("go").Select(c => c.Sequence)));
-        world.TryEnqueue(new PendingCommand(1, 1, "go", new EntityRef("person", 5)));
-        world.TryEnqueue(new PendingCommand(1, 2, "unknown", default));
+        Assert.True(world.TryEnqueue(new PendingCommand(1, 5, "a", default)));
+        Assert.False(world.TryEnqueue(new PendingCommand(2, 5, "a", default)));
+        Assert.False(world.TryEnqueue(new PendingCommand(0, 6, "a", default)));
+        Assert.False(world.TryEnqueue(new PendingCommand(1, 0, "a", default)));
 
-        new WorldSimulation(world, [system]).Step();
+        new WorldSimulation(world).Step();
 
-        Assert.Empty(claimed);
+        Assert.Equal(5UL, world.CommandCursor);
+        Assert.False(world.TryEnqueue(new PendingCommand(9, 5, "a", default)));
+        Assert.True(world.TryEnqueue(new PendingCommand(9, 6, "a", default)));
+    }
+
+    [Fact]
+    public void StalenessIsCheckedWhenEachCommandsTurnComes()
+    {
+        WorldState world = EmptyWorld();
+        var handled = new List<ulong>();
+        var create = new RecordingHandler("create", (context, _) => context.IssueId("person"));
+        var greet = new RecordingHandler("greet", (_, command) => handled.Add(command.Sequence));
+        var person = new EntityRef("person", 1);
+        world.TryEnqueue(new PendingCommand(1, 1, "greet", person));
+        world.TryEnqueue(new PendingCommand(1, 2, "create", default));
+        world.TryEnqueue(new PendingCommand(1, 3, "greet", person));
+        world.TryEnqueue(new PendingCommand(1, 4, "unknown", default));
+
+        new WorldSimulation(world, null, [create, greet]).Step();
+
+        Assert.Equal([3UL], handled);
         Assert.Equal(["command-rejected", "command-rejected"], world.Events.Select(e => e.Kind));
-        Assert.Equal(new EntityRef("person", 5), world.Events[0].Subject);
+        Assert.Equal([person, default], world.Events.Select(e => e.Subject));
     }
 
     [Fact]
@@ -123,6 +140,8 @@ public class WorldSimulationTests
         Assert.Throws<OverflowException>(simulation.Step);
         Assert.Throws<InvalidOperationException>(simulation.Step);
         Assert.Equal(1UL, world.Tick);
+        Assert.Throws<InvalidOperationException>(() => new WorldSimulation(world));
+        Assert.Throws<InvalidOperationException>(() => CanonicalState.Digest(world));
     }
 
     [Fact]

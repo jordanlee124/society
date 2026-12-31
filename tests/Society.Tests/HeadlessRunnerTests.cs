@@ -24,6 +24,45 @@ public class HeadlessRunnerTests
     }
 
     [Fact]
+    public async Task CompareExplainsDumpedDifferences()
+    {
+        string directory = Directory.CreateTempSubdirectory("society-").FullName;
+        try
+        {
+            string left = Path.Combine(directory, "42", "tick-2.json");
+            string right = Path.Combine(directory, "43", "tick-2.json");
+            foreach (string seed in new[] { "42", "43" })
+            {
+                await RunAsync(
+                    "--seed", seed, "--width", "2", "--height", "1", "--ticks", "2",
+                    "--dump", Path.Combine(directory, seed));
+            }
+
+            string padded = Path.Combine(directory, "padded.json");
+            string broken = Path.Combine(directory, "broken.json");
+            File.WriteAllText(padded, File.ReadAllText(left) + "\n");
+            File.WriteAllText(broken, "{");
+
+            var same = await RunAsync("--compare", left, left);
+            var different = await RunAsync("--compare", left, right);
+            var notCanonical = await RunAsync("--compare", left, padded);
+            var invalid = await RunAsync("--compare", left, broken);
+
+            Assert.Equal((0, "identical"), (same.ExitCode, same.Output.Trim()));
+            Assert.Equal(1, different.ExitCode);
+            Assert.StartsWith("core.seed: 42 != 43", different.Output);
+            Assert.Equal(1, notCanonical.ExitCode);
+            Assert.Contains("bytes differ", notCanonical.Output);
+            Assert.Equal(2, invalid.ExitCode);
+            Assert.StartsWith("error:", invalid.Error);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ZeroTicksReportsTheInitialWorld()
     {
         var result = await RunAsync("--width", "1", "--height", "1", "--ticks", "0");

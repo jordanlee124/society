@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Society.Simulation;
 
 const string Usage = """
@@ -23,7 +24,8 @@ try
 
     return Simulate(RunOptions.Parse(args));
 }
-catch (Exception error) when (error is ArgumentException or FormatException or OverflowException or IOException)
+catch (Exception error) when (error is ArgumentException or FormatException or OverflowException
+    or IOException or UnauthorizedAccessException or JsonException)
 {
     Console.Error.WriteLine($"error: {error.Message}");
     Console.Error.WriteLine(Usage);
@@ -93,14 +95,24 @@ static void Report(WorldState world, string? dumpDirectory)
 
 static int Compare(string left, string right)
 {
-    IReadOnlyList<string> differences = CanonicalDiff.Compare(File.ReadAllBytes(left), File.ReadAllBytes(right));
+    byte[] leftBytes = File.ReadAllBytes(left);
+    byte[] rightBytes = File.ReadAllBytes(right);
+    if (leftBytes.AsSpan().SequenceEqual(rightBytes))
+    {
+        Console.WriteLine("identical");
+        return 0;
+    }
+
+    IReadOnlyList<string> differences = CanonicalDiff.Compare(leftBytes, rightBytes);
     foreach (string line in differences)
     {
         Console.WriteLine(line);
     }
 
-    Console.WriteLine(differences.Count == 0 ? "identical" : $"{differences.Count} difference(s) shown");
-    return differences.Count == 0 ? 0 : 1;
+    Console.WriteLine(differences.Count == 0
+        ? "fields match but bytes differ, so at least one file is not canonical"
+        : $"{differences.Count} difference(s) shown");
+    return 1;
 }
 
 internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks, ulong Every, string? DumpDirectory)

@@ -7,8 +7,8 @@ namespace Society.Tests;
 public class CanonicalStateTests
 {
     // Computed with sha256sum from the hand-written fixture, not by the encoder.
-    private const string Root = "f51be5cf13dd52b76663c7b36dd5f6b056a8c649ef664a98093016ddc931aacb";
-    private const string Core = "29c7ad5933003e613746c962a556ad46b19a14f683b711046611a9d2374cd18f";
+    private const string Root = "bbf5cbcc7004b6488d10f67800c8d395b98022cb54f4758a98376efd480e6f8b";
+    private const string Core = "083ea42594b2349310f1cf48af511b53e9e95bca5b077160e5c6737b65e555d7";
     private const string History = "c2ac9d5cf82fd318b9e3509dcd7e5f4832cf57c0d1a3966f3e0ec12ffd580702";
     private const string Terrain = "cc1a9fa0f84f3fc5e71dad84c0814344fa3dcf16169d3cf051c6b60ca38d8e98";
 

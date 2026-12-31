@@ -50,7 +50,7 @@ public class WorldHostTests
     public void PriorViewSurvivesAStepThatChangesTerrain()
     {
         var flood = new RecordingSystem(StepPhase.Commit, "flood", context =>
-            context.Terrain = context.Terrain.WithCell(0, 0, new CellView(0, 165, 800, 0, "sea", true)));
+            context.ReplaceTerrain(context.Terrain.WithCell(0, 0, new CellView(0, 165, 800, 0, "sea", true))));
         var host = new WorldHost(new WorldSimulation(WorldFixtures.CreateTinyWorld(), [flood]));
         IWorldView before = host.Current;
 
@@ -58,6 +58,25 @@ public class WorldHostTests
 
         Assert.Equal((0UL, 0UL, "grass"), (before.Tick, before.TerrainRevision, CellAt(before, 0, 0).BiomeKey));
         Assert.Equal((1UL, 1UL, "sea"), (host.Current.Tick, host.Current.TerrainRevision, CellAt(host.Current, 0, 0).BiomeKey));
+    }
+
+    [Fact]
+    public void EveryTerrainChangeRaisesTheRevision()
+    {
+        // A map built from scratch starts at revision 0, so the world must assign the next one.
+        var system = new RecordingSystem(StepPhase.Commit, "rebuild", context =>
+        {
+            TerrainMap old = context.Terrain;
+            context.ReplaceTerrain(old);
+            context.ReplaceTerrain(TerrainMap.Create(2, 2, old.Cells, []));
+            Assert.Throws<ArgumentException>(() => context.ReplaceTerrain(TerrainMap.CreateFlat(1, 1)));
+        });
+        var host = new WorldHost(new WorldSimulation(WorldFixtures.CreateTinyWorld(), [system]));
+
+        host.TryStep();
+        Assert.Equal((1UL, 0), (host.Current.TerrainRevision, host.Current.Rivers.Count));
+        host.TryStep();
+        Assert.Equal(2UL, host.Current.TerrainRevision);
     }
 
     [Fact]

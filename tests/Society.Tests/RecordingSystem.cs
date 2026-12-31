@@ -14,3 +14,11 @@ internal sealed class RecordingSystem(StepPhase phase, string key, Action<StepCo
 
     public void Run(StepContext context) => action(context);
 }
+
+/// <summary>Stands in for a future command so tests can observe when it applies.</summary>
+internal sealed class RecordingHandler(string kind, Action<StepContext, PendingCommand> action) : ICommandHandler
+{
+    public string Kind { get; } = kind;
+
+    public void Handle(StepContext context, PendingCommand command) => action(context, command);
+}

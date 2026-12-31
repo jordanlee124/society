@@ -18,6 +18,7 @@ public sealed class WorldState
     private readonly SortedDictionary<(ulong DueTick, ulong Sequence), PendingCommand> _commands = [];
     private readonly SortedDictionary<(ulong DueTick, ulong Sequence), ScheduledWork> _work = [];
     private readonly List<HistoryEvent> _events = [];
+    private bool _tickOpen;
 
     public WorldState(ulong seed, TerrainMap terrain)
     {
@@ -41,11 +42,19 @@ public sealed class WorldState
 
     public IReadOnlyList<HistoryEvent> Events => _events.AsReadOnly();
 
-    /// <summary>Queues a command. Rejects a boundary already committed or a sequence already queued.</summary>
+    /// <summary>Highest command sequence applied so far, or zero. New sequences must be higher.</summary>
+    public ulong CommandCursor { get; private set; }
+
+    /// <summary>
+    /// Queues a command. Rejects a boundary already committed and any sequence that is queued
+    /// or not above <see cref="CommandCursor"/>, so a resubmitted command cannot apply twice.
+    /// </summary>
     public bool TryEnqueue(PendingCommand command)
     {
         CanonicalWriter.ValidateIdentifier(command.Kind);
-        if (command.DueTick <= Tick || _commands.Values.Any(c => c.Sequence == command.Sequence))
+        if (command.DueTick <= Tick
+            || command.Sequence <= CommandCursor
+            || _commands.Values.Any(c => c.Sequence == command.Sequence))
         {
             return false;
         }
@@ -78,13 +87,54 @@ public sealed class WorldState
         _events.Add(new HistoryEvent(IssueId("event").Id, tick, kind, subject));
     }
 
-    internal List<PendingCommand> TakeDueCommands(ulong tick) => TakeDue(_commands, tick);
+    internal List<PendingCommand> TakeDueCommands(ulong tick)
+    {
+        List<PendingCommand> due = TakeDue(_commands, tick);
+        if (due.Count > 0)
+        {
+            CommandCursor = Math.Max(CommandCursor, due[^1].Sequence);
+        }
+
+        return due;
+    }
 
     internal List<ScheduledWork> TakeDueWork(ulong tick) => TakeDue(_work, tick);
 
-    internal void ReplaceTerrain(TerrainMap terrain) => Terrain = terrain;
+    internal void ReplaceTerrain(TerrainMap terrain)
+    {
+        ArgumentNullException.ThrowIfNull(terrain);
+        if (terrain.WidthCells != Terrain.WidthCells || terrain.HeightCells != Terrain.HeightCells)
+        {
+            throw new ArgumentException("A world cannot change its dimensions.", nameof(terrain));
+        }
 
-    internal void CommitTick(ulong tick) => Tick = tick;
+        if (!ReferenceEquals(terrain, Terrain))
+        {
+            Terrain = terrain.AtRevision(checked(Terrain.Revision + 1));
+        }
+    }
+
+    /// <summary>Marks the state as incomplete until <see cref="CommitTick"/>.</summary>
+    internal void BeginTick()
+    {
+        ThrowIfFaulted();
+        _tickOpen = true;
+    }
+
+    internal void CommitTick(ulong tick)
+    {
+        Tick = tick;
+        _tickOpen = false;
+    }
+
+    /// <summary>Refuses a world whose last step did not finish.</summary>
+    internal void ThrowIfFaulted()
+    {
+        if (_tickOpen)
+        {
+            throw new InvalidOperationException($"The step after tick {Tick} did not complete. Discard this world.");
+        }
+    }
 
     private static List<T> TakeDue<T>(
         SortedDictionary<(ulong DueTick, ulong Sequence), T> queue, ulong tick)

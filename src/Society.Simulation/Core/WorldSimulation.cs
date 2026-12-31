@@ -26,18 +26,24 @@ public interface ISimulationSystem
     void Run(StepContext context);
 }
 
+/// <summary>Applies one kind of command. Commands of every kind share one recorded sequence.</summary>
+public interface ICommandHandler
+{
+    string Kind { get; }
+
+    void Handle(StepContext context, PendingCommand command);
+}
+
 /// <summary>What a system may read and change while one elapsed hour is resolved.</summary>
 public sealed class StepContext
 {
     private readonly WorldState _world;
-    private readonly List<PendingCommand> _commands;
     private readonly List<ScheduledWork> _work;
 
     internal StepContext(WorldState world, TickBoundary boundary)
     {
         _world = world;
         Boundary = boundary;
-        _commands = world.TakeDueCommands(boundary.Tick);
         _work = world.TakeDueWork(boundary.Tick);
     }
 
@@ -46,11 +52,10 @@ public sealed class StepContext
 
     public ulong Seed => _world.Seed;
 
-    public TerrainMap Terrain
-    {
-        get => _world.Terrain;
-        set => _world.ReplaceTerrain(value);
-    }
+    public TerrainMap Terrain => _world.Terrain;
+
+    /// <summary>Changes cells or rivers. The world assigns the next revision.</summary>
+    public void ReplaceTerrain(TerrainMap terrain) => _world.ReplaceTerrain(terrain);
 
     public EntityRef IssueId(string type) => _world.IssueId(type);
 
@@ -63,16 +68,33 @@ public sealed class StepContext
         _world.Schedule(dueTick, kind, subject);
     }
 
-    /// <summary>Claims this boundary's commands of one kind in recorded sequence.</summary>
-    public IReadOnlyList<PendingCommand> TakeCommands(string kind) => Take(_commands, c => c.Kind == kind);
-
     /// <summary>Claims this boundary's scheduled work of one kind in recorded sequence.</summary>
-    public IReadOnlyList<ScheduledWork> TakeWork(string kind) => Take(_work, w => w.Kind == kind);
+    public IReadOnlyList<ScheduledWork> TakeWork(string kind)
+    {
+        List<ScheduledWork> taken = _work.FindAll(w => w.Kind == kind);
+        _work.RemoveAll(w => w.Kind == kind);
+        return taken;
+    }
 
-    internal void RejectStaleCommands() =>
-        Reject(Take(_commands, c => !c.Target.IsAbsent && !_world.WasIssued(c.Target)));
-
-    internal void RejectUnclaimedCommands() => Reject(Take(_commands, _ => true));
+    /// <summary>
+    /// Applies due commands one at a time, so a later command sees the effects of an earlier one.
+    /// A target that does not exist at that point, or an unknown kind, is recorded as rejected.
+    /// </summary>
+    internal void ApplyCommands(IReadOnlyDictionary<string, ICommandHandler> handlers)
+    {
+        foreach (PendingCommand command in _world.TakeDueCommands(Boundary.Tick))
+        {
+            bool stale = !command.Target.IsAbsent && !_world.WasIssued(command.Target);
+            if (!stale && handlers.TryGetValue(command.Kind, out ICommandHandler? handler))
+            {
+                handler.Handle(this, command);
+            }
+            else
+            {
+                Record("command-rejected", command.Target);
+            }
+        }
+    }
 
     internal void RequireAllWorkClaimed()
     {
@@ -82,33 +104,23 @@ public sealed class StepContext
                 $"No system claimed scheduled work '{_work[0].Kind}' due at tick {Boundary.Tick}.");
         }
     }
-
-    private void Reject(List<PendingCommand> commands)
-    {
-        foreach (PendingCommand command in commands)
-        {
-            Record("command-rejected", command.Target);
-        }
-    }
-
-    private static List<T> Take<T>(List<T> source, Predicate<T> match)
-    {
-        List<T> taken = source.FindAll(match);
-        source.RemoveAll(match);
-        return taken;
-    }
 }
 
 /// <summary>Advances one world by whole hours in the contract's resolution order.</summary>
 public sealed class WorldSimulation
 {
     private readonly ISimulationSystem[] _systems;
-    private bool _faulted;
+    private readonly Dictionary<string, ICommandHandler> _commandHandlers;
 
-    public WorldSimulation(WorldState world, IEnumerable<ISimulationSystem>? systems = null)
+    public WorldSimulation(
+        WorldState world,
+        IEnumerable<ISimulationSystem>? systems = null,
+        IEnumerable<ICommandHandler>? commandHandlers = null)
     {
         ArgumentNullException.ThrowIfNull(world);
+        world.ThrowIfFaulted();
         World = world;
+        _commandHandlers = (commandHandlers ?? []).ToDictionary(h => h.Kind, StringComparer.Ordinal);
         _systems = (systems ?? [])
             .OrderBy(s => s.Phase).ThenBy(s => s.Order).ThenBy(s => s.Key, StringComparer.Ordinal)
             .ToArray();
@@ -123,38 +135,24 @@ public sealed class WorldSimulation
 
     /// <summary>
     /// Closes one hour. If a system throws, the world may be part-way through a tick,
-    /// so this instance refuses to continue and must be discarded.
+    /// so the world is marked as faulted. It can no longer be advanced, digested or saved.
     /// </summary>
     public void Step()
     {
-        if (_faulted)
-        {
-            throw new InvalidOperationException("The simulation failed in an earlier step and cannot continue.");
-        }
-
-        _faulted = true;
         TickBoundary boundary = SimulationCalendar.BoundaryAt(checked(World.Tick + 1));
+        World.BeginTick();
         var context = new StepContext(World, boundary);
-        context.RejectStaleCommands();
-        bool commandsClosed = false;
+        context.ApplyCommands(_commandHandlers);
         foreach (ISimulationSystem system in _systems)
         {
-            if (!commandsClosed && system.Phase > StepPhase.Commands)
-            {
-                context.RejectUnclaimedCommands();
-                commandsClosed = true;
-            }
-
             if (IsDue(system.Phase, boundary))
             {
                 system.Run(context);
             }
         }
 
-        context.RejectUnclaimedCommands();
         context.RequireAllWorkClaimed();
         World.CommitTick(boundary.Tick);
-        _faulted = false;
     }
 
     public void Run(ulong ticks)

@@ -5,6 +5,7 @@
 | Subsystem | Field | Type and order |
 | --- | --- | --- |
 | core | `clock`, `seed`, `heightCells`, `widthCells`, `rulesVersion`, `schemaVersion` | Integers |
+| core | `commandCursor` | Highest applied command sequence, or 0 |
 | core | `contentDigest` | Digest of the loaded definitions. Until definitions exist, the digest of `{}` |
 | core | `nextIds` | Entity type to next ID. A type that has issued none is omitted |
 | core | `pendingCommands`, `scheduledWork` | Ordered by due tick, then sequence. An absent reference is `null` |

@@ -21,12 +21,16 @@ public static class CanonicalState
             subsystems.Select(s => KeyValuePair.Create(s.Name, CanonicalWriter.Digest(s.Bytes))).ToArray());
     }
 
-    private static (string Name, byte[] Bytes)[] EncodeSubsystems(WorldState world) =>
-    [
-        ("core", EncodeCore(world)),
-        ("history", EncodeHistory(world)),
-        ("terrain", EncodeTerrain(world.Terrain)),
-    ];
+    private static (string Name, byte[] Bytes)[] EncodeSubsystems(WorldState world)
+    {
+        world.ThrowIfFaulted();
+        return
+        [
+            ("core", EncodeCore(world)),
+            ("history", EncodeHistory(world)),
+            ("terrain", EncodeTerrain(world.Terrain)),
+        ];
+    }
 
     private static byte[] EncodeRoot((string Name, byte[] Bytes)[] subsystems)
     {
@@ -43,6 +47,7 @@ public static class CanonicalState
     {
         var writer = new CanonicalWriter().BeginObject()
             .Key("clock").Number(world.Tick)
+            .Key("commandCursor").Number(world.CommandCursor)
             .Key("contentDigest").Text(EmptyContentDigest)
             .Key("heightCells").Number(world.Terrain.HeightCells)
             .Key("nextIds").BeginObject();
