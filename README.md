@@ -2,7 +2,7 @@
 
 Watch a riverside hamlet grow into a trading capital, then follow a loaf of bread through its fields, mills, markets and kitchens. Society is a planned, observer-led civilisation simulator. Its central question is **why did this place grow, change or disappear?**
 
-**Project stage** · Design and implementation plan. The game and build tools have yet to be implemented.
+**Project stage** · Phase 1 in progress. The [phase brief](docs/phases/01-world.md) records what works so far.
 
 ## Start here
 
@@ -11,6 +11,28 @@ Watch a riverside hamlet grow into a trading capital, then follow a loaf of brea
 3. Check the [architecture](docs/architecture.md), [verification plan](docs/testing.md) and [collaboration guide](docs/workflow.md).
 
 The proposed [simulation rules](docs/simulation-contract.md) and [view contract](docs/view-contract.md) define the choices to review before parallel implementation.
+
+## Build and run
+
+| Tool | Version | Notes |
+| --- | --- | --- |
+| .NET SDK | 10.0.116 or a later 10.0.1xx patch | Pinned in `global.json`. Godot 4.8 projects target .NET 10. |
+| Godot | 4.8 stable, **.NET edition** | The standard edition cannot run C#. `godot` below means this binary. |
+
+On Ubuntu 24.04 install the SDK with `apt-get install dotnet-sdk-10.0`. Run every command from the repository root.
+
+```sh
+dotnet build Society.sln
+dotnet test --solution Society.sln --no-build
+dotnet run --project src/Society.Headless --no-build -- --seed 42 --width 512 --height 512 --ticks 168 --every 24
+godot --headless --path src/Society.Game --import        # once per fresh checkout
+godot --headless --path src/Society.Game --quit-after 3  # load the main scene and exit
+godot --path src/Society.Game                            # open the game window
+```
+
+The runner prints a root digest and one per subsystem at each checkpoint. Add `--dump DIR` to keep the canonical state, then `--compare LEFT RIGHT` to list the fields that differ between two dumps. Terrain is a flat placeholder until P1.3. Query a cell of the shared fixture with `--fixture tiny --cell 1,0` or `--fixture tiny --at-cm 9999,0`.
+
+Build before launching Godot, because it loads the compiled C# assembly. These commands are verified on Linux x64. Windows is untested.
 
 ## Simulation design
 
