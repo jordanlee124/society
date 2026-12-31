@@ -139,6 +139,14 @@ public partial class SaveCheck : Node
             (_map.GetNode<Button>("%LoadBackup").Visible, _map.GetNode<Button>("%LoadBackup").Text));
         await Capture("refused");
 
+        byte[] wrongDigest = [.. good];
+        wrongDigest[28] ^= 1;
+        File.WriteAllBytes(slot, wrongDigest);
+        await Click("%Load");
+        await Capture("refused-digest");
+        Expect("a long message stays clear of the buttons", true, _map.GetNode<Label>("%NoticeText").GetGlobalRect().End.X
+            <= _map.GetNode<Button>("%LoadBackup").GetGlobalRect().Position.X);
+
         await Click("%LoadBackup");
         Expect("the backup is loaded, paused", (backup, true), (View.Tick, _main.Host.IsPaused));
         File.WriteAllBytes(slot, good);

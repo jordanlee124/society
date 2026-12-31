@@ -33,8 +33,8 @@ public partial class Main : Node2D
         _map.SaveRequested += Save;
         _map.LoadRequested += () => Load(_slot.Read, "Loaded");
         _map.BackupRequested += () => Load(_slot.ReadBackup, "Loaded the backup");
-        Show(StartingWorld ?? WorldState.Generate(
-            0, WorldScale.RegionCellsPerSide, WorldScale.RegionCellsPerSide, new TerrainSettings()));
+        Show(new WorldSimulation(StartingWorld ?? WorldState.Generate(
+            0, WorldScale.RegionCellsPerSide, WorldScale.RegionCellsPerSide, new TerrainSettings())));
         IWorldView view = Host.Current;
         GD.Print($"Society game host: rules={SimulationInfo.RulesVersion} tick={view.Tick} "
             + $"width={view.WidthCells} height={view.HeightCells} paused={Host.IsPaused}");
@@ -47,9 +47,9 @@ public partial class Main : Node2D
         _discardElapsed = false;
     }
 
-    private void Show(WorldState world)
+    private void Show(WorldSimulation simulation)
     {
-        Host = new WorldHost(new WorldSimulation(world));
+        Host = new WorldHost(simulation);
         _map.Attach(Host);
         _discardElapsed = true;
     }
@@ -75,7 +75,14 @@ public partial class Main : Node2D
     {
         try
         {
-            Show(read());
+            var simulation = new WorldSimulation(read());
+            if (simulation.UnsupportedKinds() is { Count: > 0 } kinds)
+            {
+                throw new SaveException(SaveErrors.InvalidState,
+                    $"core: this game cannot resolve the queued {string.Join(", ", kinds)}.");
+            }
+
+            Show(simulation);
             _map.ShowNotice($"{done}. {CellReadout.Clock(Host.Current.Tick)}");
         }
         catch (SaveException error)
@@ -87,5 +94,6 @@ public partial class Main : Node2D
 
     private static string Explain(Exception error) => error is SaveException refused
         ? $"{refused.Message}\n{SaveErrors.ActionFor(refused.Code)}"
+        : error is InvalidOperationException ? error.Message
         : $"{SaveErrors.Io}: {error.Message}\n{SaveErrors.ActionFor(SaveErrors.Io)}";
 }

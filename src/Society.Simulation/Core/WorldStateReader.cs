@@ -129,6 +129,7 @@ internal static class WorldStateReader
         ulong clock = reader.Unsigned();
         reader.Key("commandCursor");
         ulong cursor = reader.Unsigned();
+        Require(clock > 0 || cursor == 0, "nothing can have been processed at tick 0");
         reader.Key("contentDigest");
         reader.Text();
         reader.Key("heightCells");
@@ -251,7 +252,7 @@ internal static class WorldStateReader
             EntityRef subject = reader.Reference();
             reader.Key("tick");
             ulong tick = reader.Unsigned();
-            Require(tick >= lastTick && tick <= clock, $"{tick} must be from {lastTick} to {clock}");
+            Require(tick > 0 && tick >= lastTick && tick <= clock, $"{tick} must be from {Math.Max(1, lastTick)} to {clock}");
             events.Add(new HistoryEvent(id, tick, kind, subject));
             (lastId, lastTick) = (id, tick);
             reader.EndObject();

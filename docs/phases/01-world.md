@@ -37,7 +37,7 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
 - [x] **P1.6 — Persistence and replay** (after P1.4, P1.5)
   - Connect the generated terrain to the map and compare with headless values. Save a versioned WorldSave at a tick boundary. Restore world, settings, clock, ID counters, seed and pending decisions in both hosts. Handle invalid files.
   - **Verify** — Resume at a nonzero tick and compare the continued run with an uninterrupted one. Run the [fresh-process, interruption and performance checks](../testing.md). Inspect generated terrain in a rendered window and compare one river outlet with its headless coordinates. Checked so far on Linux x64 with SDK 10.0.116 and Godot 4.8. Windows x64 is untested.
-  - **Measured** — Seed 42 at 512 × 512, Release, runtime 10.0.16, Ubuntu 24.04, 4 virtual CPUs of an Intel Xeon at 2.10 GHz, 15 GiB RAM, ext4 on a virtual disk. Five samples after one warm-up, as median and worst: generation 2.21 s and 2.44 s, save over an existing slot 0.64 s and 0.77 s, load 0.18 s and 0.19 s. Peak resident memory was 525 MiB for all of them in one process. The file is 2.2 MB for 8.2 MB of state. 8,760 ticks take under 3 ms, but no system runs yet.
+  - **Measured** — Seed 42 at 512 × 512, Release, runtime 10.0.16, Ubuntu 24.04, 4 virtual CPUs of an Intel Xeon at 2.10 GHz, 15 GiB RAM, ext4 on a virtual disk. Five samples after one warm-up, as median and worst: generation 2.10 s and 2.19 s, save over an existing slot 0.60 s and 0.66 s, load 0.17 s and 0.26 s. Peak resident memory was 475 MiB for all of them in one process. The file is 2.2 MB for 8.2 MB of state. 8,760 ticks take under 3 ms, but no system runs yet.
 
 ## Phase demonstration
 

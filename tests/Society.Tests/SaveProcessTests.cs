@@ -27,6 +27,14 @@ public sealed class SaveProcessTests : IDisposable
             await File.ReadAllBytesAsync(_folder.File("control/final.json"), TestContext.Current.CancellationToken),
             await File.ReadAllBytesAsync(_folder.File("reader/final.json"), TestContext.Current.CancellationToken));
 
+        // 168 accumulator events, two commands and one wake, each once.
+        WorldState loaded = new SaveSlot(save).Read();
+        Assert.Equal("probe-second", loaded.Events.Single(e => e.Tick == 20 && !e.Kind.StartsWith("probe-xor-")).Kind);
+        string final = await File.ReadAllTextAsync(_folder.File("reader/final.json"), TestContext.Current.CancellationToken);
+        Assert.Contains("\"nextIds\":{\"event\":172,\"probe\":57,\"work\":2}", final);
+        Assert.All(["probe-first", "probe-second", "probe-wake"], kind => Assert.Equal(2, final.Split($"\"{kind}\"").Length));
+        Assert.Equal(169, final.Split("\"probe-xor-").Length);
+
         // Literals from docs/save-contract.md.
         Assert.Equal(15698361616164857058UL, KeyedRandom.Draw(42, 24, 7, 0, 0, 0));
         string at24 = (0xc6aec34da9ff55e7UL ^ 15698361616164857058UL).ToString("x16");
@@ -120,7 +128,16 @@ public sealed class SaveProcessTests : IDisposable
         var advanced = await Run("--load", save, "--ticks", "25");
         Assert.Equal(0, inspected.ExitCode);
         Assert.Equal(2, advanced.ExitCode);
-        Assert.Contains("probe-wake", advanced.Error);
+        Assert.Equal("", advanced.Output);
+        Assert.Contains("probe-first, probe-wake", advanced.Error);
+
+        // A command alone would otherwise be recorded as rejected, which the program that queued it would not do.
+        var world = WorldFixtures.CreateTinyWorld();
+        world.TryEnqueue(new PendingCommand(2, 1, "plough", default));
+        new SaveSlot(save).Write(world);
+        var command = await Run("--load", save, "--ticks", "2");
+        Assert.Equal(2, command.ExitCode);
+        Assert.Contains("plough", command.Error);
     }
 
     private Task<(int ExitCode, string Output, string Error)> Probe(string folder, params string[] arguments) =>

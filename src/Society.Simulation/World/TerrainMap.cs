@@ -62,12 +62,19 @@ public sealed class TerrainMap
         }
 
         ImmutableArray<RiverSegment> channels = [.. rivers ?? []];
+        var sources = new HashSet<(long, long)>();
         foreach (RiverSegment river in channels)
         {
             if (river.DryFlowLps < 0 || river.DryFlowLps > river.MeanFlowLps)
             {
                 throw new ArgumentException(
                     $"The river from ({river.X1Cm}, {river.Y1Cm}) needs a dry flow from zero to its mean flow.", nameof(rivers));
+            }
+
+            if (!sources.Add((river.X1Cm, river.Y1Cm)))
+            {
+                throw new ArgumentException(
+                    $"Two rivers start at ({river.X1Cm}, {river.Y1Cm}). A cell drains one way.", nameof(rivers));
             }
 
             if (!IsReach(widthCells, heightCells, river))

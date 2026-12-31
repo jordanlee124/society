@@ -37,11 +37,13 @@ public sealed class SaveSlotTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void GeneratedMapsRoundTripWithTheirDerivedData(bool coast)
+    [InlineData(42, true)]
+    [InlineData(42, false)]
+    [InlineData(0, true)]
+    [InlineData(8760, true)]
+    public void GeneratedMapsRoundTripWithTheirDerivedData(ulong seed, bool coast)
     {
-        TerrainMap map = RegionalMaps.Of(42, coast);
+        TerrainMap map = RegionalMaps.Of(seed, coast);
         int mined = map.Deposits.Length / 2;
         map = TerrainMap.Create(512, 512, map.Cells, map.Rivers,
             map.Deposits.Select((d, i) => i == mined ? d with { RemainingGrams = d.RemainingGrams - 1 } : d));
@@ -50,7 +52,7 @@ public sealed class SaveSlotTests : IDisposable
         (int column, int row) = ((int)(river.X1Cm / 10_000), (int)(river.Y1Cm / 10_000));
         map.TryCell(column, row, out CellView cell);
         map = map.WithCell(column, row, cell with { ElevationCm = cell.ElevationCm + 5_000 });
-        var world = new WorldState(42, map, new TerrainSettings(coast));
+        var world = new WorldState(seed, map, new TerrainSettings(coast));
 
         WorldState restored = SaveFiles.RoundTrip(world);
 
@@ -111,13 +113,34 @@ public sealed class SaveSlotTests : IDisposable
     {
         Slot().Write(WorldAt(1));
         Slot().Write(WorldAt(2));
-        var failing = new SaveSlot(SavePath) { BeforeReplace = () => throw new IOException("disk full") };
+        var failing = new SaveSlot(SavePath) { BeforeReplace = _ => throw new IOException("disk full") };
 
         var error = Assert.Throws<SaveException>(() => failing.Write(WorldAt(3)));
 
         Assert.Equal((SaveErrors.Io, "disk full"), (error.Code, error.Detail));
         Assert.Equal((2UL, 1UL), (Slot().Read().Tick, Slot().ReadBackup().Tick));
         Assert.Equal(["world.society", "world.society.bak"], FileNames());
+    }
+
+    [Fact]
+    public void InterruptionBetweenTheRenamesKeepsTheLastSave()
+    {
+        Slot().Write(WorldAt(1));
+        Slot().Write(WorldAt(2));
+        var failing = new SaveSlot(SavePath)
+        {
+            BeforeReplace = target =>
+            {
+                if (target == SavePath)
+                {
+                    throw new IOException("power cut");
+                }
+            },
+        };
+
+        Assert.Throws<SaveException>(() => failing.Write(WorldAt(3)));
+
+        Assert.Equal((2UL, 2UL), (Slot().Read().Tick, Slot().ReadBackup().Tick));
     }
 
     [Fact]
@@ -136,18 +159,23 @@ public sealed class SaveSlotTests : IDisposable
     }
 
     [Fact]
-    public void SaveFromAnotherBuildIsKeptUnlessTheBackupIsUsable()
+    public void SavesFromAnotherBuildAreSetAside()
     {
         byte[] newer = SaveFiles.WithState(WorldAt(9),
             $"\"rulesVersion\":{SimulationInfo.RulesVersion}", $"\"rulesVersion\":{SimulationInfo.RulesVersion + 1}");
-        File.WriteAllBytes(SavePath, newer);
         Slot().Write(WorldAt(1));
-        Assert.Equal(newer, File.ReadAllBytes(Slot().BackupPath));
-
         Slot().Write(WorldAt(2));
-        File.WriteAllBytes(SavePath, newer);
-        Slot().Write(WorldAt(3));
-        Assert.Equal((3UL, 1UL), (Slot().Read().Tick, Slot().BackupTick()));
+        foreach (ulong tick in (ulong[])[3, 4])
+        {
+            File.WriteAllBytes(SavePath, newer);
+            Slot().Write(WorldAt(tick));
+            Assert.Equal((tick, 1UL), (Slot().Read().Tick, Slot().BackupTick()));
+        }
+
+        Slot().Write(WorldAt(5));
+        Assert.Equal(newer, File.ReadAllBytes(SavePath + ".other-build-1"));
+        Assert.Equal(newer, File.ReadAllBytes(SavePath + ".other-build-2"));
+        Assert.Equal((5UL, 4UL), (Slot().Read().Tick, Slot().BackupTick()));
     }
 
     [Fact]
@@ -207,6 +235,14 @@ public sealed class SaveSlotTests : IDisposable
     [InlineData(25_000, 15_000, 25_000, 20_000)]
     public void RiversMayLeaveByAnyEdge(long x1, long y1, long x2, long y2) =>
         Assert.Single(Map(new RiverSegment(x1, y1, x2, y2, 1, 1)).Rivers);
+
+    [Fact]
+    public void ACellStartsOneRiver()
+    {
+        var river = new RiverSegment(5_000, 5_000, 15_000, 5_000, 1, 1);
+        Assert.Throws<ArgumentException>(() => TerrainMap.Create(
+            3, 2, TerrainMap.CreateFlat(3, 2).Cells, [river, river with { X2Cm = 0 }]));
+    }
 
     private static TerrainMap Map(RiverSegment river) => TerrainMap.Create(3, 2, TerrainMap.CreateFlat(3, 2).Cells, [river]);
 

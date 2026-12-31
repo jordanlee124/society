@@ -12,8 +12,8 @@ public sealed class SaveSlot(string path)
 
     public string BackupPath => Path + ".bak";
 
-    /// <summary>Runs once the new file is ready and nothing has been replaced yet. Tests inject failures here.</summary>
-    internal Action? BeforeReplace { get; init; }
+    /// <summary>Runs before each rename with the path about to be replaced. Tests inject failures here.</summary>
+    internal Action<string>? BeforeReplace { get; init; }
 
     /// <summary>Writes the world's last committed tick, keeping the save it replaces as the backup.</summary>
     /// <exception cref="InvalidOperationException">The world is part-way through a step.</exception>
@@ -26,30 +26,33 @@ public sealed class SaveSlot(string path)
         InputOutput(() =>
         {
             string temporary = Temporary();
-            string temporaryBackup = Temporary();
+            string temporaryPrior = Temporary();
             try
             {
                 WriteDurably(temporary, file);
-                WorldStateReader.Read(ReadPayload(temporary));
-                bool keep = File.Exists(Path) && IsWorthKeeping();
-                if (keep)
+                Load(temporary);
+                string? keepAs = null;
+                if (File.Exists(Path))
                 {
-                    WriteDurably(temporaryBackup, File.ReadAllBytes(Path));
+                    // Judge the copy, so that what is kept is exactly what was checked.
+                    WriteDurably(temporaryPrior, File.ReadAllBytes(Path));
+                    keepAs = PlaceFor(temporaryPrior);
                 }
 
-                BeforeReplace?.Invoke();
-                if (keep)
+                if (keepAs is not null)
                 {
-                    File.Move(temporaryBackup, BackupPath, overwrite: true);
+                    BeforeReplace?.Invoke(keepAs);
+                    File.Move(temporaryPrior, keepAs, overwrite: true);
                 }
 
+                BeforeReplace?.Invoke(Path);
                 File.Move(temporary, Path, overwrite: true);
                 return true;
             }
             finally
             {
                 DeleteQuietly(temporary);
-                DeleteQuietly(temporaryBackup);
+                DeleteQuietly(temporaryPrior);
             }
         });
     }
@@ -75,20 +78,24 @@ public sealed class SaveSlot(string path)
     private static WorldState Load(string path) => WorldStateReader.Read(ReadPayload(path));
 
     /// <summary>
-    /// Whether the current file should become the backup. A corrupt one never does. An intact save from another build
-    /// does if the present backup is no better, so that updating the game cannot silently destroy it.
+    /// Where the save being replaced is kept. A usable one becomes the backup and a corrupt one is dropped. An intact
+    /// one from another build gets a name of its own, so that updating the game cannot silently destroy it.
     /// </summary>
-    private bool IsWorthKeeping()
+    private string? PlaceFor(string prior)
     {
         try
         {
-            Load(Path);
-            return true;
+            Load(prior);
+            return BackupPath;
+        }
+        catch (SaveException error) when (error.Code is SaveErrors.UnsupportedContainer or SaveErrors.UnsupportedSchema
+            or SaveErrors.IncompatibleRules or SaveErrors.ContentMismatch)
+        {
+            return Enumerable.Range(1, int.MaxValue).Select(n => $"{Path}.other-build-{n}").First(p => !File.Exists(p));
         }
         catch (SaveException error) when (error.Code != SaveErrors.Io)
         {
-            return error.Code is SaveErrors.UnsupportedContainer or SaveErrors.UnsupportedSchema
-                or SaveErrors.IncompatibleRules or SaveErrors.ContentMismatch && BackupTick() is null;
+            return null;
         }
     }
 

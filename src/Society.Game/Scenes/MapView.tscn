@@ -101,7 +101,7 @@ theme_override_constants/separation = 12
 unique_name_in_owner = true
 custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
-autowrap_mode = 2
+autowrap_mode = 3
 
 [node name="LoadBackup" type="Button" parent="Layout/Body/Map/Notice/Row"]
 unique_name_in_owner = true

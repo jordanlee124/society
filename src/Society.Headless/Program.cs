@@ -63,6 +63,12 @@ static int Simulate(RunOptions options)
     }
 
     var simulation = new WorldSimulation(world);
+    if (options.LoadFile is not null && target > world.Tick && simulation.UnsupportedKinds() is { Count: > 0 } kinds)
+    {
+        throw new InvalidOperationException(
+            $"This runner cannot resolve the save's queued {string.Join(", ", kinds)}. It can only inspect tick {world.Tick}.");
+    }
+
     Console.WriteLine(
         $"rules={SimulationInfo.RulesVersion} seed={world.Seed} width={world.Terrain.WidthCells} height={world.Terrain.HeightCells} "
             + $"terrain={Encoding.UTF8.GetString(TerrainSummary.Encode(world.Terrain))}");

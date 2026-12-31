@@ -180,6 +180,8 @@ public class SaveFormatTests
     [InlineData("\"settings\":{}", "\"settings\":{\"coastline\":1}", "core.settings")]
     [InlineData("\"settings\":{}", "\"settings\":{\"hills\":true}", "core")]
     [InlineData("\"tick\":20", "\"tick\":24", "history.events[0].tick")]
+    [InlineData("\"tick\":20", "\"tick\":0", "history.events[0].tick")]
+    [InlineData("15000,15000,15000,20000", "5000,5000,15000,5000", "terrain: Two rivers")]
     [InlineData("\"grass\"", "\"swamp\"", "terrain.cells[0]")]
     [InlineData("\"salt-pan\"]", "\"salt-pan\",1]", "terrain.cells[3]")]
     [InlineData("[1,0,\"iron-ore\",6500]", "[1,2,\"iron-ore\",6500]", "terrain")]
@@ -205,6 +207,10 @@ public class SaveFormatTests
         string message = Refused(SaveErrors.InvalidState, SaveFiles.WithState(world, "\"sequence\":2", "\"sequence\":1"));
         Assert.Contains("core.pendingCommands[1].sequence: 1 is used twice", message);
     }
+
+    [Fact]
+    public void NothingIsProcessedAtTickZero() => Assert.Contains("core.commandCursor",
+        Refused(SaveErrors.InvalidState, Tiny("\"commandCursor\":0", "\"commandCursor\":1")));
 
     [Theory]
     [InlineData("]}}", "]}}\n")]

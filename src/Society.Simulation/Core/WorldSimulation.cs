@@ -134,6 +134,16 @@ public sealed class WorldSimulation
     public WorldState World { get; }
 
     /// <summary>
+    /// Kinds of queued commands and work that this simulation certainly cannot resolve, so that a host can refuse to
+    /// continue a save from a program with other rules. Systems do not declare what they claim, so work counts
+    /// only while there are no systems at all.
+    /// </summary>
+    public IReadOnlyList<string> UnsupportedKinds() =>
+        [.. World.PendingCommands.Select(c => c.Kind).Where(kind => !_commandHandlers.ContainsKey(kind))
+            .Concat(_systems.Length == 0 ? World.ScheduledWork.Select(w => w.Kind) : [])
+            .Distinct().Order(StringComparer.Ordinal)];
+
+    /// <summary>
     /// Closes one hour. If a system throws, the world may be part-way through a tick,
     /// so the world is marked as faulted. It can no longer be advanced, digested or saved.
     /// </summary>
