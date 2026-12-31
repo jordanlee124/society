@@ -7,10 +7,10 @@ namespace Society.Tests;
 public class CanonicalStateTests
 {
     // Computed with sha256sum from the hand-written fixture, not by the encoder.
-    private const string Root = "bbf5cbcc7004b6488d10f67800c8d395b98022cb54f4758a98376efd480e6f8b";
-    private const string Core = "083ea42594b2349310f1cf48af511b53e9e95bca5b077160e5c6737b65e555d7";
+    private const string Root = "72bb7eda9751e7acfc559e610fff9d4e10cc5436e65598479f45cc1ac5224ab6";
+    private const string Core = "cce2618d0b0dbcca382b45fd1170ccbdddd87159956befb3faf4f66b1cdb0421";
     private const string History = "c2ac9d5cf82fd318b9e3509dcd7e5f4832cf57c0d1a3966f3e0ec12ffd580702";
-    private const string Terrain = "cc1a9fa0f84f3fc5e71dad84c0814344fa3dcf16169d3cf051c6b60ca38d8e98";
+    private const string Terrain = "2c9c48c5c4111a37ca155ea30a92051a0a1d7f6ba27ee647a207331011078394";
 
     private static readonly PendingCommand Later = new(6, 3, "test-command", default);
     private static readonly PendingCommand Sooner = new(4, 7, "test-command", new EntityRef("test", 1));

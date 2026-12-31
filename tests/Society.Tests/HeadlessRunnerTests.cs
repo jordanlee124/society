@@ -98,7 +98,7 @@ public class HeadlessRunnerTests
         var result = await RunAsync("--fixture", "tiny", "--ticks", "3", option, value);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.EndsWith(expected, result.Output.TrimEnd());
+        Assert.Equal(expected, result.Output.Split('\n', StringSplitOptions.TrimEntries)[2]);
     }
 
     [Theory]

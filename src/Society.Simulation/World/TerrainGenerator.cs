@@ -1,7 +1,8 @@
 namespace Society.Simulation;
 
 /// <summary>
-/// Builds baseline elevation, sea, temperature and rainfall from a seed with integer arithmetic only.
+/// Builds a region from a seed with integer arithmetic only: elevation, sea, temperature and rainfall here,
+/// then water, soil, biomes and deposits in <see cref="Landscape"/>.
 /// Changing any constant or field number changes generated worlds and needs a rules version change.
 /// </summary>
 public static class TerrainGenerator
@@ -21,7 +22,7 @@ public static class TerrainGenerator
     private const int MinCoastDepthCm = 2_000;
 
     /// <summary>Draw slots in the terrain domain. Never reuse a number.</summary>
-    private enum Field : ulong
+    internal enum Field : ulong
     {
         Lowland = 0,
         Uplands = 1,
@@ -33,18 +34,20 @@ public static class TerrainGenerator
         CoastSide = 7,
         RegionalTemperature = 8,
         RegionalRain = 9,
+        Soil = 10,
+        Woodland = 11,
+        Iron = 12,
+        Stone = 13,
     }
 
-    /// <summary>
-    /// Generates a map at revision 0. Until P1.4 resolves soil and biomes, land is grass with zero fertility
-    /// and there are no lakes or rivers.
-    /// </summary>
+    /// <summary>Generates a map at revision 0.</summary>
     public static TerrainMap Generate(ulong seed, int widthCells, int heightCells, TerrainSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         WorldScale.ValidateDimensions(widthCells, heightCells);
         int[] elevations = Elevations(seed, widthCells, heightCells, settings);
         bool[] sea = SeaFlood.Mark(widthCells, heightCells, elevations);
+        ValleyCarver.Carve(widthCells, heightCells, elevations, sea);
 
         var warmth = Noise(seed, Field.Warmth, 128, 2, widthCells, heightCells);
         var moisture = Noise(seed, Field.Moisture, 128, 3, widthCells, heightCells);
@@ -70,10 +73,11 @@ public static class TerrainGenerator
             }
         }
 
-        return TerrainMap.Create(widthCells, heightCells, cells);
+        return Landscape.Resolve(seed, TerrainMap.Create(widthCells, heightCells, cells));
     }
 
-    private static int[] Elevations(ulong seed, int width, int height, TerrainSettings settings)
+    /// <summary>Ground before valleys are carved. Without a coastline it does not depend on the map size.</summary>
+    internal static int[] Elevations(ulong seed, int width, int height, TerrainSettings settings)
     {
         var lowland = Noise(seed, Field.Lowland, 128, 6, width, height);
         var uplands = Noise(seed, Field.Uplands, 192, 3, width, height);
@@ -127,7 +131,7 @@ public static class TerrainGenerator
         return elevations;
     }
 
-    private static NoiseField Noise(ulong seed, Field field, int period, int octaves, int width, int height) =>
+    internal static NoiseField Noise(ulong seed, Field field, int period, int octaves, int width, int height) =>
         new(seed, (ulong)field, period, octaves, width, height);
 
     /// <summary>One draw for the whole region, in the first slot of its field.</summary>

@@ -1,0 +1,199 @@
+using Society.Simulation;
+using Xunit;
+
+namespace Society.Tests;
+
+public class DrainageTests
+{
+    [Fact]
+    public void BasinFillsToItsRim()
+    {
+        TerrainMap map = Ground(3, 3, 100, 100, 100, 100, 20, 100, 100, 100, 100);
+        Drainage drainage = Drainage.Of(map);
+
+        // All rims tie, so the lowest index pops first and the north rim claims the centre.
+        Assert.Equal(100, drainage.SurfacesCm[4]);
+        Assert.Equal(1, drainage.Parents[4]);
+        TerrainMap filled = Landscape.Resolve(0, map);
+        Assert.Equal((Biomes.Lake, true, 20), (filled.Cells[4].BiomeKey, filled.Cells[4].IsOpenWater, filled.Cells[4].ElevationCm));
+        Assert.True(SiteMap.Of(filled).TryCell(1, 1, out SiteView site));
+        Assert.Equal((80, null, null), (site.WaterDepthCm, site.WalkSeconds, site.FreshwaterDistanceCm));
+    }
+
+    [Fact]
+    public void BasinWithALowNorthRimStaysDry()
+    {
+        TerrainMap map = Ground(3, 3, 100, 20, 100, 100, 20, 100, 100, 100, 100);
+        Drainage drainage = Drainage.Of(map);
+
+        Assert.Equal(20, drainage.SurfacesCm[4]);
+        Assert.Equal(1, drainage.Parents[4]);
+        Assert.Equal(2, drainage.Catchments[1]);
+        Assert.False(Landscape.Resolve(0, map).Cells[4].IsOpenWater);
+    }
+
+    [Fact]
+    public void PlateauDrainsWithoutCyclesOrLakes()
+    {
+        TerrainMap map = Ground(7, 5, [.. Enumerable.Repeat(50, 35)]);
+
+        AssertDrains(map, Drainage.Of(map));
+        Assert.DoesNotContain(Landscape.Resolve(0, map).Cells, c => c.IsOpenWater);
+    }
+
+    [Fact]
+    public void AllSeaHasNoFlow()
+    {
+        TerrainMap map = Ground(3, 3, new int[9]);
+        Drainage drainage = Drainage.Of(map);
+
+        Assert.All(drainage.Catchments.ToArray(), c => Assert.Equal(0, c));
+        Assert.All(drainage.SurfacesCm.ToArray(), s => Assert.Equal(0, s));
+        Assert.Empty(Landscape.Resolve(0, map).Rivers);
+    }
+
+    [Fact]
+    public void DisconnectedIslandsDrainToTheSeaAroundThem()
+    {
+        var ground = new int[7 * 5];
+        ground[2 * 7 + 1] = 10;
+        ground[2 * 7 + 2] = 20;
+        ground[2 * 7 + 5] = 30;
+        TerrainMap map = Ground(7, 5, ground);
+        Drainage drainage = Drainage.Of(map);
+
+        AssertDrains(map, drainage);
+        Assert.Equal(3, Enumerable.Range(0, 35).Where(i => ground[i] == 0).Sum(i => drainage.Catchments[i]));
+        Assert.Equal(1, drainage.Catchments[2 * 7 + 5]);
+    }
+
+    [Fact]
+    public void RiversStartAtOneHundredCellsAndEndOnTheMapEdge()
+    {
+        // A walled channel falls north. Row 2 gathers 99 cells, row 1 gathers 100 and the outlet 101.
+        const int Height = 102;
+        TerrainMap map = Ground(3, Height,
+            [.. Enumerable.Range(0, 3 * Height).Select(i => i % 3 == 1 && i / 3 < Height - 1 ? 10 + i / 3 : 5_000)]);
+        Drainage drainage = Drainage.Of(map);
+
+        Assert.Equal([101, 100, 99], [drainage.Catchments[1], drainage.Catchments[4], drainage.Catchments[7]]);
+        Assert.Equal(
+            [new RiverSegment(15_000, 5_000, 15_000, 0), new RiverSegment(15_000, 15_000, 15_000, 5_000)],
+            Landscape.Resolve(0, map).Rivers);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(42, true)]
+    [InlineData(8760, true)]
+    [InlineData(42, false)]
+    public void GeneratedWaterReachesTheSeaOrTheMapEdge(ulong seed, bool coast)
+    {
+        TerrainMap map = TerrainGenerator.Generate(seed, 512, 512, new TerrainSettings(coast));
+        Drainage drainage = Drainage.Of(map);
+
+        AssertDrains(map, drainage);
+        var sources = new List<int>();
+        foreach (RiverSegment river in map.Rivers)
+        {
+            int source = Index(river.X1Cm, river.Y1Cm);
+            sources.Add(source);
+            int parent = drainage.Parents[source];
+            if (parent == Drainage.NoParent)
+            {
+                Assert.True(river.X2Cm is 0 or 5_120_000 || river.Y2Cm is 0 or 5_120_000);
+            }
+            else
+            {
+                Assert.Equal(parent, Index(river.X2Cm, river.Y2Cm));
+            }
+        }
+
+        Assert.Equal(
+            Enumerable.Range(0, map.Cells.Length)
+                .Where(i => !map.Cells[i].IsOpenWater && drainage.Catchments[i] >= Drainage.RiverCells),
+            sources);
+        for (int i = 0; i < map.Cells.Length; i++)
+        {
+            CellView cell = map.Cells[i];
+            Assert.Equal(
+                cell.BiomeKey == Biomes.Lake,
+                cell.BiomeKey != Biomes.Sea && cell.ElevationCm < drainage.SurfacesCm[i]);
+        }
+
+        static int Index(long x, long y) => (int)(y / 10_000 * 512 + x / 10_000);
+    }
+
+    [Fact]
+    public void ShallowBasinsAreCutOpenAndDeepOnesKeepALake()
+    {
+        Assert.Empty(LakesAfterCarving(floorCm: 9_000));
+        Assert.NotEmpty(LakesAfterCarving(floorCm: 1_000));
+
+        static int[] LakesAfterCarving(int floorCm)
+        {
+            const int Side = 21;
+            int[] ground = [.. Enumerable.Repeat(10_000, Side * Side)];
+            ground[10 * Side + 10] = floorCm;
+            ground[0] = 0;
+            bool[] sea = SeaFlood.Mark(Side, Side, ground);
+            ValleyCarver.Carve(Side, Side, ground, sea);
+
+            Assert.Equal(0, ground[0]);
+            // A later pass may route a channel over the old floor, which costs it 1 cm.
+            Assert.InRange(ground[10 * Side + 10], floorCm - 3, floorCm);
+            Assert.All(ground.Where((_, i) => !sea[i] && i != 10 * Side + 10), g => Assert.InRange(g, 6_000, 10_000));
+            Drainage drainage = Drainage.Resolve(Side, Side, ground, sea);
+            return [.. Enumerable.Range(0, ground.Length).Where(i => ground[i] < drainage.SurfacesCm[i])];
+        }
+    }
+
+    [Fact]
+    public void CarvingLeavesHollowsBelowSeaLevelAlone()
+    {
+        int[] ground = [90, 90, 90, 90, -40, 90, 90, 90, 90];
+        ValleyCarver.Carve(3, 3, ground, new bool[9]);
+
+        Assert.Equal(-40, ground[4]);
+        Assert.All(ground.Where((_, i) => i != 4), g => Assert.InRange(g, 1, 90));
+    }
+
+    /// <summary>Follows every cell to an end and checks that all flow is counted there.</summary>
+    private static void AssertDrains(TerrainMap map, Drainage drainage)
+    {
+        var ends = new int[map.Cells.Length];
+        Array.Fill(ends, -1);
+        long arrived = 0;
+        for (int start = 0; start < ends.Length; start++)
+        {
+            int at = start;
+            var path = new List<int>();
+            while (ends[at] < 0 && drainage.Parents[at] != Drainage.NoParent)
+            {
+                path.Add(at);
+                Assert.True(path.Count <= ends.Length, "The flow has a cycle.");
+                Assert.True(drainage.SurfacesCm[drainage.Parents[at]] <= drainage.SurfacesCm[at]);
+                at = drainage.Parents[at];
+            }
+
+            int end = ends[at] < 0 ? at : ends[at];
+            ends[at] = end;
+            path.ForEach(i => ends[i] = end);
+            int column = end % map.WidthCells;
+            int row = end / map.WidthCells;
+            Assert.True(map.Cells[end].BiomeKey == Biomes.Sea
+                || column == 0 || row == 0 || column == map.WidthCells - 1 || row == map.HeightCells - 1);
+            arrived += drainage.Parents[start] == Drainage.NoParent ? drainage.Catchments[start] : 0;
+        }
+
+        Assert.Equal(map.Cells.Count(c => c.BiomeKey != Biomes.Sea), arrived);
+    }
+
+    /// <summary>Bare terrain in a mild climate. Edge ground at or below 0 cm floods as sea.</summary>
+    internal static TerrainMap Ground(int width, int height, params int[] elevationsCm)
+    {
+        bool[] sea = SeaFlood.Mark(width, height, elevationsCm);
+        return TerrainMap.Create(width, height, elevationsCm.Select((e, i) =>
+            new CellView(e, 120, 800, 0, sea[i] ? Biomes.Sea : Biomes.Grass, sea[i])));
+    }
+}

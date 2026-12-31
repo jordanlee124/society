@@ -113,6 +113,7 @@ public static class CanonicalState
 
     /// <summary>
     /// A cell is [elevationCm, temperatureDeciC, annualRainMm, fertilityPpm, biomeKey] in row order.
+    /// A deposit is [column, row, resourceKey, remainingGrams] by row, then column.
     /// A river is [x1Cm, y1Cm, x2Cm, y2Cm] in emission order. Open water is derived from the biome.
     /// </summary>
     private static byte[] EncodeTerrain(TerrainMap terrain)
@@ -123,6 +124,14 @@ public static class CanonicalState
             writer.BeginArray()
                 .Number(cell.ElevationCm).Number(cell.TemperatureDeciC).Number(cell.AnnualRainMm)
                 .Number(cell.FertilityPpm).Text(cell.BiomeKey)
+                .EndArray();
+        }
+
+        writer.EndArray().Key("deposits").BeginArray();
+        foreach (Deposit deposit in terrain.Deposits)
+        {
+            writer.BeginArray()
+                .Number(deposit.Column).Number(deposit.Row).Text(deposit.ResourceKey).Number(deposit.RemainingGrams)
                 .EndArray();
         }
 

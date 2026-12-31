@@ -26,7 +26,7 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
   - Generate a [bounded region](../systems/world.md) with configurable dimensions, elevation, slope, temperature, rainfall and optional coastline. Return a canonical headless summary.
   - **Verify** — Compare equal seeds, a different seed, invalid dimensions and the 512 × 512 target. Check cell ranges.
 
-- [ ] **P1.4 — Water, biomes and deposits** (after P1.3)
+- [x] **P1.4 — Water, biomes and deposits** (after P1.3)
   - Resolve drainage, rivers, lakes, soil, woodlands, biomes and accessible deposits. Supply water access, movement cost and site data.
   - **Verify** — Trace drainage to valid endpoints. Check the basin and boundary fixtures, accumulated flow and a known deposit.
 
