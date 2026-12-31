@@ -2,7 +2,7 @@
 
 [Roadmap](../roadmap.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · [Workflow](../workflow.md)
 
-Start with the project skeleton. Keep P1.1 under one owner. Once P1.2a and P1.2b pass, map presentation and generation can progress independently.
+The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shared fixture, `project.godot`, the main scene and P1.6 wiring from generator to map. The main scene supplies the host to the map. After P1.2b passes, **society-simulation** owns P1.3–P1.4 generation and **society-client** owns the P1.5 map child scene, controls and river overlay. **society-tests** owns independent tests. Assign disjoint paths per the [workflow](../workflow.md).
 
 ## Relevant specifications
 
@@ -23,20 +23,20 @@ Start with the project skeleton. Keep P1.1 under one owner. Once P1.2a and P1.2b
   - **Verify** — Compare all four cells and edge probes, retain a prior immutable view across a step, and confirm that different host pacing gives identical hashes at equal ticks. After this task passes, use the [parallel editing exercise](../workflow.md) to assess concurrent work separately.
 
 - [ ] **P1.3 — Terrain and climate** (after P1.2b)
-  - Generate continents, coastlines, elevation, slope, temperature and rainfall with configurable dimensions. Return a canonical headless summary.
+  - Generate a [bounded region](../systems/world.md) with configurable dimensions, elevation, slope, temperature, rainfall and optional coastline. Return a canonical headless summary.
   - **Verify** — Compare equal seeds, a different seed, invalid dimensions and the 512 × 512 target. Check cell ranges.
 
 - [ ] **P1.4 — Water, biomes and deposits** (after P1.3)
   - Resolve drainage, rivers, lakes, soil, woodlands, biomes and accessible deposits. Supply water access, movement cost and site data.
-  - **Verify** — Trace drainage to valid endpoints. Test a flat basin and inspect a known deposit.
+  - **Verify** — Trace drainage to valid endpoints. Check the basin and boundary fixtures, accumulated flow and a known deposit.
 
 - [ ] **P1.5 — Map, camera and inspection** (after P1.2b)
-  - Follow the [presentation defaults](../view-contract.md). Use the fixture to draw a terrain view with pan, zoom, pause, stepping and cell selection. Use the same query for generated maps.
+  - Follow the [presentation defaults](../view-contract.md). Use the fixture to draw a terrain view with pan, zoom, pause, stepping and cell selection. Draw the fixture river through the same segment API used for generated rivers.
   - **Verify** — Check corner selection, cursor alignment and paused state. Compare fixture values with headless output and inspect rendered captures.
 
 - [ ] **P1.6 — Persistence and replay** (after P1.4, P1.5)
   - Connect the generated terrain to the map and compare with headless values. Save a versioned WorldSave at a tick boundary. Restore world, settings, clock, ID counters, seed and pending decisions in both hosts. Handle invalid files.
-  - **Verify** — Resume at a nonzero tick and compare the continued run with an uninterrupted one. Run the [fresh-process, interruption and performance checks](../testing.md). Inspect generated terrain in a rendered window.
+  - **Verify** — Resume at a nonzero tick and compare the continued run with an uninterrupted one. Run the [fresh-process, interruption and performance checks](../testing.md). Inspect generated terrain in a rendered window and compare one river outlet with its headless coordinates.
 
 ## Phase demonstration
 

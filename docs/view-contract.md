@@ -2,7 +2,7 @@
 
 [Phase 1](phases/01-world.md) · [Simulation rules](simulation-contract.md) · [Visual design](systems/visuals.md)
 
-These proposed interfaces are the starting point for the generator, console and Godot client. The coordinator publishes the shared C# declarations and a fixture in P1.2b. Freeze their signatures before splitting P1.3 and P1.5.
+The coordinator publishes these engine-independent types in the `Society.Simulation` namespace and freezes them with the fixture before P1.3 and P1.5 split.
 
 ## Ownership and timing
 
@@ -19,6 +19,17 @@ public readonly record struct CellView(
     int ElevationCm, int TemperatureDeciC, int AnnualRainMm,
     int FertilityPpm, string BiomeKey, bool IsOpenWater);
 
+public readonly record struct RiverSegment(long X1Cm, long Y1Cm, long X2Cm, long Y2Cm);
+
+public interface IWorldHost
+{
+    IWorldView Current { get; }
+    bool IsPaused { get; }
+    void SetPaused(bool paused);
+    bool TryStep();
+    int AdvanceFrame(System.TimeSpan elapsed);
+}
+
 public interface IWorldView
 {
     ulong Tick { get; }
@@ -26,10 +37,20 @@ public interface IWorldView
     int HeightCells { get; }
     ulong TerrainRevision { get; }
     bool TryCell(int column, int row, out CellView value);
+    bool TryCellAtCm(long xCm, long yCm, out int column, out int row);
+    System.Collections.Generic.IReadOnlyList<RiverSegment> Rivers { get; }
 }
 ```
 
-Coordinates follow the [scale rules](simulation-contract.md). Invalid queries return false and a default value. Terrain revision starts at zero and increases when visible terrain changes. On world replacement discard all prior view caches even if revisions match. Keep the contract free of engine types. Extend through separate read-only layers for stream geometry, deposits and entities as needed.
+New worlds start paused at tick 0. The main scene alone calls `AdvanceFrame` once per frame. The map controls call `SetPaused` and `TryStep`. Setting the same pause state does nothing. `TryStep` succeeds only while paused and leaves the host paused. `AdvanceFrame` throws `ArgumentOutOfRangeException` for negative time, returns zero while paused and otherwise returns ticks committed under the catch-up rule. Test 5.5 seconds running → 4 ticks, zero elapsed → 1 more, pause and resume → 0 ticks after another half second.
+
+`TryCellAtCm` rejects negative and upper-bound coordinates before dividing by 10,000 per the [scale rules](simulation-contract.md). Both lookups return false with default outputs on failure. Terrain revision starts at zero and increments on terrain or river changes. Drop caches on world replacement.
+
+Phase 1 keys are case-sensitive. Only `sea` and `lake` set `IsOpenWater`. Land keys are `grass`, `forest`, `rock`, `desert`, `wetland` and `tundra`. Reject unknown keys. Rivers are a separate immutable overlay.
+
+## Shared fixture
+
+In `src/Society.Simulation/Fixtures/WorldFixtures.cs`, define `public static class WorldFixtures` with `public static IWorldHost CreateTiny()` in the shared namespace. Each call returns an independent host for Godot, the runner or tests. Include one synthetic river from (5000,5000) to (15000,5000) cm. This hand-built view bypasses generation thresholds.
 
 Use this 2 × 2 fixture at tick 0. A dry grass cell at (0,0) and open water at (1,0) catch axis swaps. Verify centimetre positions (9999,0), (10000,0), (20000,0) and (−1,0) resolve to grass, lake, outside and outside.
 
@@ -46,7 +67,7 @@ Start with a Godot 2D map, one CPU-built RGBA8 terrain image uploaded as an Imag
 
 Fit the world at minimum zoom. At maximum zoom allow 800 logical pixels per 100 m cell, or the fit scale if larger. Zoom around the cursor, centre any dimension smaller than the viewport and reject clicks in the margins. Route clicks to UI, moving entities, buildings, infrastructure and finally terrain, in that order. Within a layer choose the closest hit, then stable ID. Hide unavailable layers until implemented.
 
-Test coordinate transforms, edge clicks, pause and view immutability automatically. Also capture the fixture and one recorded seed from a rendered Godot window at fit and close zoom. Inspect colour orientation, labels, selection, resize behaviour and alignment against the headless query. Record version, resolution and tick. A headless logic pass alone cannot verify the picture.
+Test coordinate transforms, edge clicks, pause and view immutability automatically. Capture the fixture in P1.5 and a recorded generated seed in P1.6 from a rendered Godot window at fit and close zoom. Check that the fixture line joins grass to lake across the top row. Inspect colour orientation, labels, selection, resize behaviour and alignment against the headless query. Record version, resolution and tick. A headless logic pass alone cannot verify the picture.
 
 ## P2.4 and P4.2 motion
 
