@@ -10,7 +10,7 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
 
 ## Tasks
 
-- [ ] **P1.1 — Project skeleton**
+- [x] **P1.1 — Project skeleton**
   - Check `dotnet --info` and `godot --version`, confirm the editor supports C#, and select compatible Godot 4 .NET and .NET SDK versions. Create the C# simulation library, headless console, xUnit tests and minimal Godot host. Reference the library from both hosts. Add generated-file ignores and verified README commands. Leave terrain and the clock to later tasks.
   - **Verify** — Build the projects, run a smoke test against the library, run the console and load the empty Godot scene. Document missing tool checks explicitly. Confirm the library builds without a Godot reference.
 
