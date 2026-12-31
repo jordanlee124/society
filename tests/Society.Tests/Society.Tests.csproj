@@ -16,6 +16,7 @@
   <!-- Lets tests start the real runner in fresh processes. -->
   <ItemGroup>
     <ProjectReference Include="../../src/Society.Headless/Society.Headless.csproj" />
+    <ProjectReference Include="../Society.ReplayProbe/Society.ReplayProbe.csproj" />
   </ItemGroup>
   <!-- The parts of the game that have no Godot types, compiled here because tests cannot load the engine. -->
   <ItemGroup>

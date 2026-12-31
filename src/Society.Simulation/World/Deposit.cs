@@ -10,5 +10,7 @@ public static class DepositResources
     public const string IronOre = "iron-ore";
     public const string Stone = "stone";
 
-    public static bool IsKnown(string? key) => key is IronOre or Stone;
+    public static IReadOnlyList<string> All { get; } = [IronOre, Stone];
+
+    public static bool IsKnown(string? key) => key is not null && All.Contains(key);
 }

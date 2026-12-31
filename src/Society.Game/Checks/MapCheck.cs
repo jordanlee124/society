@@ -53,6 +53,7 @@ public partial class MapCheck : Node
         }
 
         _main = GD.Load<PackedScene>("res://Scenes/Main.tscn").Instantiate<Main>();
+        _main.StartingWorld = WorldFixtures.CreateTinyWorld();
         AddChild(_main);
         _map = _main.GetNode<MapView>("MapView");
         await Frames(3);

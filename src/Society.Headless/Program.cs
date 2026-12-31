@@ -6,13 +6,17 @@ using Society.Simulation;
 const string Usage = """
     Usage:
       Society.Headless [--seed N] [--width N] [--height N] [--coast on|off]
-                       [--ticks N] [--every N] [--dump DIR] [QUERY]
-      Society.Headless --fixture tiny [--ticks N] [--every N] [--dump DIR] [QUERY]
+                       [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
+      Society.Headless --fixture tiny [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
+      Society.Headless --load FILE [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
       Society.Headless --compare LEFT RIGHT
 
       --coast      give one side of the generated map a coastline (default on)
-      --every N    also report a checkpoint every N ticks (default 0, final tick only)
+      --ticks N    advance to tick N (default 0, or the saved tick after --load)
+      --every N    also report a checkpoint every N ticks from the start (default 0, final tick only)
       --dump DIR   write canonical state for each checkpoint to DIR/tick-N.json
+      --save FILE  save the world at the final tick
+      --load FILE  continue a saved world
       --cell C,R   QUERY: print a cell and its site data by column and row at the final tick
       --at-cm X,Y  QUERY: print the cell containing a position in centimetres
       --compare    list differing fields between two dumped states (exit 1 if any)
@@ -27,6 +31,18 @@ try
 
     return Simulate(RunOptions.Parse(args));
 }
+catch (SaveException error)
+{
+    Console.Error.WriteLine($"error: {error.Message}");
+    Console.Error.WriteLine(SaveErrors.ActionFor(error.Code));
+    return 2;
+}
+catch (InvalidOperationException error) when (args.Contains("--load"))
+{
+    // The save waits on work that only the program that wrote it can do.
+    Console.Error.WriteLine($"error: {error.Message}");
+    return 2;
+}
 catch (Exception error) when (error is ArgumentException or FormatException or OverflowException
     or IOException or UnauthorizedAccessException or JsonException)
 {
@@ -37,25 +53,37 @@ catch (Exception error) when (error is ArgumentException or FormatException or O
 
 static int Simulate(RunOptions options)
 {
-    WorldState world = options.UseFixture
-        ? WorldFixtures.CreateTinyWorld()
+    WorldState world = options.LoadFile is { } file ? Load(file)
+        : options.UseFixture ? WorldFixtures.CreateTinyWorld()
         : WorldState.Generate(options.Seed, options.Width, options.Height, options.Settings);
+    ulong target = options.Ticks ?? world.Tick;
+    if (target < world.Tick)
+    {
+        throw new ArgumentException($"The save is already at tick {world.Tick}, after the target {target}.");
+    }
+
     var simulation = new WorldSimulation(world);
     Console.WriteLine(
         $"rules={SimulationInfo.RulesVersion} seed={world.Seed} width={world.Terrain.WidthCells} height={world.Terrain.HeightCells} "
             + $"terrain={Encoding.UTF8.GetString(TerrainSummary.Encode(world.Terrain))}");
 
-    while (world.Tick < options.Ticks)
+    while (world.Tick < target)
     {
-        ulong remaining = options.Ticks - world.Tick;
+        ulong remaining = target - world.Tick;
         simulation.Run(options.Every == 0 ? remaining : Math.Min(options.Every, remaining));
-        if (world.Tick < options.Ticks)
+        if (world.Tick < target)
         {
             Report(world, options.DumpDirectory);
         }
     }
 
     Report(world, options.DumpDirectory);
+    if (options.SaveFile is { } saveFile)
+    {
+        new SaveSlot(saveFile).Write(world);
+        Console.WriteLine($"saved={saveFile} tick={world.Tick}");
+    }
+
     IWorldView view = new WorldHost(simulation).Current;
     if (options.Cell is var (column, row))
     {
@@ -75,6 +103,20 @@ static int Simulate(RunOptions options)
     }
 
     return 0;
+}
+
+static WorldState Load(string file)
+{
+    var slot = new SaveSlot(file);
+    try
+    {
+        return slot.Read();
+    }
+    catch (SaveException) when (slot.BackupTick() is { } tick)
+    {
+        Console.Error.WriteLine($"A backup of tick {tick} can be loaded from {slot.BackupPath}");
+        throw;
+    }
 }
 
 static void PrintCell(TerrainMap terrain, IWorldView view, int column, int row)
@@ -148,11 +190,15 @@ static int Compare(string left, string right)
     return 1;
 }
 
-internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks, ulong Every, string? DumpDirectory)
+internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong? Ticks, ulong Every, string? DumpDirectory)
 {
     public TerrainSettings Settings { get; private init; } = new();
 
     public bool UseFixture { get; private init; }
+
+    public string? LoadFile { get; private init; }
+
+    public string? SaveFile { get; private init; }
 
     public (int Column, int Row)? Cell { get; private init; }
 
@@ -160,7 +206,7 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks
 
     public static RunOptions Parse(string[] args)
     {
-        var options = new RunOptions(0, 512, 512, 0, 0, null);
+        var options = new RunOptions(0, WorldScale.RegionCellsPerSide, WorldScale.RegionCellsPerSide, null, 0, null);
         for (int i = 0; i < args.Length; i += 2)
         {
             if (i + 1 >= args.Length)
@@ -186,6 +232,8 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks
                 "--ticks" => options with { Ticks = Unsigned(value) },
                 "--every" => options with { Every = Unsigned(value) },
                 "--dump" => options with { DumpDirectory = value },
+                "--save" => options with { SaveFile = value },
+                "--load" => options with { LoadFile = value },
                 "--fixture" when value == "tiny" => options with { UseFixture = true },
                 "--fixture" => throw new ArgumentException($"Unknown fixture {value}."),
                 "--cell" => options with { Cell = CellIndex(Pair(value)) },
@@ -194,7 +242,14 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks
             };
         }
 
-        if (options.UseFixture && args.Any(a => a is "--seed" or "--width" or "--height" or "--coast"))
+        bool describesWorld = args.Where((_, i) => i % 2 == 0)
+            .Any(a => a is "--seed" or "--width" or "--height" or "--coast");
+        if (options.LoadFile is not null && (options.UseFixture || describesWorld))
+        {
+            throw new ArgumentException("A save has its own seed, dimensions and terrain. Use --load without them.");
+        }
+
+        if (options.UseFixture && describesWorld)
         {
             throw new ArgumentException("A fixture has its own seed, dimensions and terrain.");
         }

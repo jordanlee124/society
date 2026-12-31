@@ -123,10 +123,20 @@ public class HeadlessRunnerTests
         Assert.Empty(result.Output);
     }
 
-    internal static async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] arguments)
+    internal static async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] arguments) =>
+        await RunAsync("Society.Headless.dll", "", arguments);
+
+    /// <summary>Runs a built program in a fresh process and an optional working directory.</summary>
+    internal static async Task<(int ExitCode, string Output, string Error)> RunAsync(
+        string program, string directory, string[] arguments)
     {
-        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Society.Headless.dll"));
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = directory,
+        };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, program));
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);

@@ -69,6 +69,13 @@ public sealed class TerrainMap
                 throw new ArgumentException(
                     $"The river from ({river.X1Cm}, {river.Y1Cm}) needs a dry flow from zero to its mean flow.", nameof(rivers));
             }
+
+            if (!IsReach(widthCells, heightCells, river))
+            {
+                throw new ArgumentException(
+                    $"The river from ({river.X1Cm}, {river.Y1Cm}) to ({river.X2Cm}, {river.Y2Cm}) must run from a cell "
+                    + "centre to a neighbouring centre, or straight off the map edge.", nameof(rivers));
+            }
         }
 
         return new TerrainMap(widthCells, heightCells, 0, all, channels, seams);
@@ -137,6 +144,33 @@ public sealed class TerrainMap
 
     internal TerrainMap AtRevision(ulong revision) =>
         new(WidthCells, HeightCells, revision, Cells, Rivers, Deposits);
+
+    /// <summary>
+    /// Whether a segment joins the centre of one cell to the centre of one of its eight neighbours, or leaves an
+    /// edge cell by the middle of its outer side.
+    /// </summary>
+    private static bool IsReach(int widthCells, int heightCells, RiverSegment river)
+    {
+        const long Cell = WorldScale.CmPerCell;
+        const long Half = Cell / 2;
+        long right = widthCells * Cell;
+        long bottom = heightCells * Cell;
+        if (river.X1Cm < 0 || river.X1Cm >= right || river.X1Cm % Cell != Half
+            || river.Y1Cm < 0 || river.Y1Cm >= bottom || river.Y1Cm % Cell != Half
+            || river.X2Cm < 0 || river.X2Cm > right || river.Y2Cm < 0 || river.Y2Cm > bottom)
+        {
+            return false;
+        }
+
+        // An end half a cell away on one axis and level on
+        // the other lies on a cell side, which is an outlet only on the map edge.
+        long x = river.X2Cm - river.X1Cm;
+        long y = river.Y2Cm - river.Y1Cm;
+        bool toNeighbour = x is -Cell or 0 or Cell && y is -Cell or 0 or Cell && (x, y) != (0, 0);
+        bool offTheSide = x is -Half or Half && y == 0 && (river.X2Cm == 0 || river.X2Cm == right);
+        bool offTheEnd = y is -Half or Half && x == 0 && (river.Y2Cm == 0 || river.Y2Cm == bottom);
+        return toNeighbour || offTheSide || offTheEnd;
+    }
 
     private static void Validate(CellView cell)
     {

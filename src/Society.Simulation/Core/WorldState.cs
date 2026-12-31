@@ -34,6 +34,35 @@ public sealed class WorldState
     public static WorldState Generate(ulong seed, int widthCells, int heightCells, TerrainSettings settings) =>
         new(seed, TerrainGenerator.Generate(seed, widthCells, heightCells, settings), settings);
 
+    /// <summary>
+    /// A world exactly as saved. The caller has checked queue order, sequences, counters and event order.
+    /// Going through <see cref="TryEnqueue"/> instead would refuse a waiting command below the cursor.
+    /// </summary>
+    internal static WorldState Restore(
+        ulong seed, TerrainSettings? settings, TerrainMap terrain, ulong tick, ulong commandCursor,
+        IEnumerable<KeyValuePair<string, ulong>> nextIds, IEnumerable<PendingCommand> commands,
+        IEnumerable<ScheduledWork> work, IEnumerable<HistoryEvent> events)
+    {
+        var world = new WorldState(seed, terrain, settings) { Tick = tick, CommandCursor = commandCursor };
+        foreach (var (type, next) in nextIds)
+        {
+            world._nextIds.Add(type, next);
+        }
+
+        foreach (PendingCommand command in commands)
+        {
+            world._commands.Add((command.DueTick, command.Sequence), command);
+        }
+
+        foreach (ScheduledWork item in work)
+        {
+            world._work.Add((item.DueTick, item.Sequence), item);
+        }
+
+        world._events.AddRange(events);
+        return world;
+    }
+
     public ulong Seed { get; }
 
     public TerrainSettings? Settings { get; }

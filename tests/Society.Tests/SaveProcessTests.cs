@@ -1,0 +1,134 @@
+using Society.Simulation;
+using Xunit;
+
+namespace Society.Tests;
+
+/// <summary>Saves that cross between processes, through the replay probe and the normal runner.</summary>
+public sealed class SaveProcessTests : IDisposable
+{
+    private readonly TemporaryFolder _folder = new();
+
+    public void Dispose() => _folder.Dispose();
+
+    [Fact]
+    public async Task ResumedProbeMatchesAnUninterruptedRun()
+    {
+        string save = _folder.File("probe.society");
+        var control = await Probe("control", "control");
+        var writer = await Probe("writer", "write", save);
+        var reader = await Probe("reader", "read", save);
+
+        Assert.Equal((0, 0, 0), (control.ExitCode, writer.ExitCode, reader.ExitCode));
+        string[] expected = Lines(control.Output);
+        Assert.Equal(4, expected.Length);
+        Assert.Equal(expected[..1], Lines(writer.Output));
+        Assert.Equal(expected, Lines(reader.Output));
+        Assert.Equal(
+            await File.ReadAllBytesAsync(_folder.File("control/final.json"), TestContext.Current.CancellationToken),
+            await File.ReadAllBytesAsync(_folder.File("reader/final.json"), TestContext.Current.CancellationToken));
+
+        // Literals from docs/save-contract.md.
+        Assert.Equal(15698361616164857058UL, KeyedRandom.Draw(42, 24, 7, 0, 0, 0));
+        string at24 = (0xc6aec34da9ff55e7UL ^ 15698361616164857058UL).ToString("x16");
+        Assert.StartsWith("tick=23 accumulator=c6aec34da9ff55e7 elevationCm=1201 revision=1 nextProbe=8 cursor=2 commands=1 work=1 "
+            + "events=probe-xor-c6aec34da9ff55e7 root=", expected[0]);
+        Assert.StartsWith($"tick=24 accumulator={at24} elevationCm=1201 revision=1 nextProbe=9 cursor=2 commands=1 work=1 ", expected[1]);
+        Assert.Contains(" nextProbe=9 cursor=2 commands=0 work=0 events=probe-first,probe-wake,probe-xor-", expected[2]);
+        Assert.StartsWith("tick=168 accumulator=731016334daaa5ca elevationCm=1201 revision=1 nextProbe=57 cursor=2 commands=0 work=0 ", expected[3]);
+    }
+
+    [Fact]
+    public async Task ProbeRefusesASaveWithoutItsAccumulator()
+    {
+        string save = _folder.File("plain.society");
+        var world = new WorldState(42, WorldFixtures.CreateTinyWorld().Terrain);
+        new WorldSimulation(world).Run(23);
+        new SaveSlot(save).Write(world);
+
+        var reader = await Probe("reader", "read", save);
+
+        Assert.Equal((2, ""), (reader.ExitCode, reader.Output));
+        Assert.Contains("missing-accumulator", reader.Error);
+    }
+
+    [Fact]
+    public async Task RunnerResumesARegion()
+    {
+        string save = _folder.File("region.society");
+        string[] region = ["--seed", "42", "--width", "64", "--height", "48"];
+        var control = await Run([.. region, "--ticks", "168", "--dump", _folder.File("control")]);
+        var writer = await Run([.. region, "--ticks", "23", "--save", save]);
+        var query = await Run("--load", save, "--cell", "0,0");
+        var direct = await Run([.. region, "--ticks", "23", "--cell", "0,0"]);
+        var resumed = await Run("--load", save, "--ticks", "168", "--every", "100",
+            "--dump", _folder.File("resumed"), "--save", _folder.File("later.society"));
+        var compared = await Run("--compare", _folder.File("control/tick-168.json"), _folder.File("resumed/tick-168.json"));
+
+        Assert.All([control, writer, query, direct, resumed, compared], r => Assert.Equal((0, ""), (r.ExitCode, r.Error)));
+        Assert.Equal("identical", compared.Output.Trim());
+        Assert.Equal(direct.Output, query.Output);
+        Assert.Contains("cell=0,0 tick=23 ", query.Output);
+        Assert.Equal(["123", "168"], Lines(resumed.Output).Where(l => l.StartsWith("tick=")).Select(l => l[5..l.IndexOf(' ')]));
+        Assert.Equal(168UL, new SaveSlot(_folder.File("later.society")).Read().Tick);
+    }
+
+    [Fact]
+    public async Task RunnerReportsRefusedSaves()
+    {
+        string save = _folder.File("world.society");
+        string output = _folder.File("out.society");
+        await Run("--fixture", "tiny", "--ticks", "5", "--save", save);
+        await Run("--fixture", "tiny", "--ticks", "6", "--save", save);
+
+        var earlier = await Run("--load", save, "--ticks", "5", "--save", output);
+        File.WriteAllBytes(save, File.ReadAllBytes(save)[..^1]);
+        var corrupt = await Run("--load", save, "--save", output);
+        var missing = await Run("--load", _folder.File("none.society"));
+        var unwritable = await Run("--fixture", "tiny", "--save", _folder.File("none/out.society"));
+
+        Assert.Equal((2, ""), (earlier.ExitCode, earlier.Output));
+        Assert.Contains("already at tick 6", earlier.Error);
+        Assert.Equal((2, ""), (corrupt.ExitCode, corrupt.Output));
+        Assert.Contains("error: corrupt-save: ", corrupt.Error);
+        Assert.Contains("backup of tick 5", corrupt.Error);
+        Assert.Equal((2, ""), (missing.ExitCode, missing.Output));
+        Assert.Contains("error: io-error: ", missing.Error);
+        Assert.Equal(2, unwritable.ExitCode);
+        Assert.Contains("error: io-error: ", unwritable.Error);
+        Assert.False(File.Exists(output));
+    }
+
+    [Theory]
+    [InlineData("--seed", "1")]
+    [InlineData("--width", "8")]
+    [InlineData("--height", "8")]
+    [InlineData("--coast", "on")]
+    [InlineData("--fixture", "tiny")]
+    public async Task LoadExcludesOtherWorldSources(string option, string value)
+    {
+        var result = await Run("--load", _folder.File("any.society"), option, value);
+        Assert.Equal((2, ""), (result.ExitCode, result.Output));
+        Assert.Contains("Usage:", result.Error);
+    }
+
+    [Fact]
+    public async Task RunnerExplainsWorkItCannotDo()
+    {
+        string save = _folder.File("probe.society");
+        await Probe("writer", "write", save);
+        var inspected = await Run("--load", save);
+        var advanced = await Run("--load", save, "--ticks", "25");
+        Assert.Equal(0, inspected.ExitCode);
+        Assert.Equal(2, advanced.ExitCode);
+        Assert.Contains("probe-wake", advanced.Error);
+    }
+
+    private Task<(int ExitCode, string Output, string Error)> Probe(string folder, params string[] arguments) =>
+        HeadlessRunnerTests.RunAsync(
+            "Society.ReplayProbe.dll", Directory.CreateDirectory(_folder.File(folder)).FullName, arguments);
+
+    private static Task<(int ExitCode, string Output, string Error)> Run(params string[] arguments) =>
+        HeadlessRunnerTests.RunAsync(arguments);
+
+    private static string[] Lines(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
