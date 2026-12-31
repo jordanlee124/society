@@ -15,6 +15,7 @@ public partial class Main : Node2D
         IWorldView view = Host.Current;
         GD.Print($"Society game host: rules={SimulationInfo.RulesVersion} tick={view.Tick} "
             + $"width={view.WidthCells} height={view.HeightCells} paused={Host.IsPaused}");
+        GetNode<MapView>("MapView").Attach(Host);
     }
 
     public override void _Process(double delta) => Host.AdvanceFrame(TimeSpan.FromSeconds(delta));

@@ -30,7 +30,7 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
   - Resolve drainage, rivers, lakes, soil, woodlands, biomes and accessible deposits. Supply water access, movement cost and site data.
   - **Verify** — Trace drainage to valid endpoints. Check the basin and boundary fixtures, accumulated flow and a known deposit.
 
-- [ ] **P1.5 — Map, camera and inspection** (after P1.2b)
+- [x] **P1.5 — Map, camera and inspection** (after P1.2b)
   - Follow the [presentation defaults](../view-contract.md). Use the fixture to draw a terrain view with pan, zoom, pause, stepping and cell selection. Draw the fixture river through the same segment API used for generated rivers.
   - **Verify** — Check corner selection, cursor alignment and paused state. Compare fixture values with headless output and inspect rendered captures.
 
