@@ -14,9 +14,9 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
   - Check `dotnet --info` and `godot --version`, confirm the editor supports C#, and select compatible Godot 4 .NET and .NET SDK versions. Create the C# simulation library, headless console, xUnit tests and minimal Godot host. Reference the library from both hosts. Add generated-file ignores and verified README commands. Leave terrain and the clock to later tasks.
   - **Verify** — Build the projects, run a smoke test against the library, run the console and load the empty Godot scene. Document missing tool checks explicitly. Confirm the library builds without a Godot reference.
 
-- [ ] **P1.2a — Authoritative rules and runner** (after P1.1)
+- [x] **P1.2a — Authoritative rules and runner** (after P1.1)
   - Implement the [simulation contract](../simulation-contract.md), recording handlers for future systems and an initial canonical fixture. The coordinator owns shared types and the headless runner. Accept seed, dimensions and tick count. Emit the checkpoint tick and per-subsystem and root hashes.
-  - **Verify** — Check the three published draw vectors, unrelated calls, insertion order, bounds, zero ticks, midnight, tick 8,760 and tick 61,320. Compare two fresh processes. Record platform coverage.
+  - **Verify** — Check the three published draw vectors, unrelated calls, insertion order, bounds, zero ticks, midnight, tick 8,760 and tick 61,320. Compare two fresh processes. Record platform coverage. Checked so far on Linux x64 with SDK 10.0.116 and runtime 10.0.16. Windows x64 is untested.
 
 - [ ] **P1.2b — Host and view contract** (after P1.2a)
   - Publish the [read-only C# view and 2 × 2 fixture](../view-contract.md). Wire pause and step semantics into a host adapter. Enable headless cell queries. Leave rendering to P1.5.

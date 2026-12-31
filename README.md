@@ -24,11 +24,13 @@ On Ubuntu 24.04 install the SDK with `apt-get install dotnet-sdk-10.0`. Run ever
 ```sh
 dotnet build Society.sln
 dotnet test --solution Society.sln --no-build
-dotnet run --project src/Society.Headless --no-build
+dotnet run --project src/Society.Headless --no-build -- --seed 42 --width 512 --height 512 --ticks 168 --every 24
 godot --headless --path src/Society.Game --import        # once per fresh checkout
 godot --headless --path src/Society.Game --quit-after 3  # load the main scene and exit
 godot --path src/Society.Game                            # open the game window
 ```
+
+The runner prints a root digest and one per subsystem at each checkpoint. Add `--dump DIR` to keep the canonical state, then `--compare LEFT RIGHT` to list the fields that differ between two dumps. Terrain is a flat placeholder until P1.3.
 
 Build before launching Godot, because it loads the compiled C# assembly. These commands are verified on Linux x64. Windows is untested.
 

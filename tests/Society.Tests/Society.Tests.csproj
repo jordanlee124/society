@@ -10,4 +10,11 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Society.Simulation/Society.Simulation.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Lets tests start the real runner in fresh processes. -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Society.Headless/Society.Headless.csproj" />
+  </ItemGroup>
 </Project>
