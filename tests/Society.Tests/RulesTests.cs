@@ -52,6 +52,15 @@ public class RulesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => TerrainMap.CreateFlat(width, height));
 
     [Fact]
+    public void MaximumDimensionsFitTheIndexAndCoordinateRanges()
+    {
+        WorldScale.ValidateDimensions(4096, 4096);
+        Assert.True(WorldScale.TryCellAtCm(4096, 4096, 40_959_999, 40_959_999, out int x, out int y));
+        Assert.Equal((4095, 4095), (x, y));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorldScale.ValidateDimensions(1, 4097));
+    }
+
+    [Fact]
     public void TerrainRejectsUnknownBiomesWrongWaterFlagsAndWrongCounts()
     {
         var grass = new CellView(0, 0, 0, 0, "grass", false);

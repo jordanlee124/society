@@ -13,6 +13,7 @@ public sealed class WorldHost : IWorldHost
     public WorldHost(WorldSimulation simulation)
     {
         ArgumentNullException.ThrowIfNull(simulation);
+        simulation.World.ThrowIfFaulted();
         _simulation = simulation;
         Current = new WorldView(simulation.World);
     }

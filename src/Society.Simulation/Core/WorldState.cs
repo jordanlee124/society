@@ -46,13 +46,14 @@ public sealed class WorldState
     public ulong CommandCursor { get; private set; }
 
     /// <summary>
-    /// Queues a command. Rejects a boundary already committed and any sequence that is queued
+    /// Queues a command only between ticks. Rejects a boundary already committed and any sequence that is queued
     /// or not above <see cref="CommandCursor"/>, so a resubmitted command cannot apply twice.
     /// </summary>
     public bool TryEnqueue(PendingCommand command)
     {
         CanonicalWriter.ValidateIdentifier(command.Kind);
-        if (command.DueTick <= Tick
+        if (_tickOpen
+            || command.DueTick <= Tick
             || command.Sequence <= CommandCursor
             || _commands.Values.Any(c => c.Sequence == command.Sequence))
         {

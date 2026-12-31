@@ -99,6 +99,13 @@ static int Compare(string left, string right)
     byte[] rightBytes = File.ReadAllBytes(right);
     if (leftBytes.AsSpan().SequenceEqual(rightBytes))
     {
+        // Equal bytes may still be truncated. Validate once without building two large DOMs.
+        var reader = new Utf8JsonReader(leftBytes);
+        while (reader.Read())
+        {
+            reader.Skip();
+        }
+
         Console.WriteLine("identical");
         return 0;
     }

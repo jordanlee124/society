@@ -8,7 +8,7 @@ These are proposed version 1 defaults for review. They specify observable result
 
 | Value | Representation |
 | --- | --- |
-| Terrain | 100 m square cells. The 512 × 512 regional map spans 51.2 km per side. Smaller rectangular fixtures are valid. |
+| Terrain | 100 m square cells. The 512 × 512 regional map spans 51.2 km per side. Each dimension must be 1–4,096 cells. The cap bounds indexing and allocation size. The performance target remains 512 × 512. |
 | Position | Signed 64-bit centimetres. North-west origin, east +X, south +Y. A cell covers 10,000 cm per axis, lower edge included, upper edge excluded. |
 | Index | Reject out-of-bounds positions before division. Cell index is `row × width + column`, zero-based. Store terrain in row order. |
 | Plots and paths | Footprints, road polylines, positions and travel distances use centimetres. Check every overlapped cell. A 6 m house spans 600 cm within a cell or across its boundary. |
@@ -25,7 +25,7 @@ Tick 0 is 00:00 on 1 January, year 1, after initialisation. Use ordinary month l
 
 | Order | When | Operation |
 | --- | --- | --- |
-| 1 | Hourly | Apply commands for the boundary in recorded sequence. Sequences start at 1 and are never reused in a run. Reject duplicates and stale targets, checking each command as its turn comes. New work and journeys can first spend time in the next interval. |
+| 1 | Hourly | Apply commands for the boundary in recorded sequence. Sequence numbers are positive and never reused. Gaps are allowed. Queue only between ticks, above the highest sequence processed so far. Already queued commands keep their due ticks, even with a lower sequence. Reject duplicates and stale targets, checking each command as its turn comes. New work and journeys can first spend time in the next interval. |
 | 2 | Hourly | Settle elapsed movement and hours worked. Process arrivals and unload cargo with storage space. Leave blocked loads in transit. Delivered inputs can be used at this boundary. |
 | 3 | Season start | Finish the old season's harvest with its accumulated labour and moisture. Set the new weather and planting conditions. |
 | 4 | Midnight | Finish due production and construction with earned hours and reserved inputs. Pay accrued wages, recording arrears. On month boundaries settle rent and tax due after wages. |
@@ -69,7 +69,7 @@ Target byte-identical replay on Windows x64 and Linux x64 with the same pinned S
 Use one logical representation for diagnostics and save verification. The save container may compress it. Encode a restricted JSON subset as UTF-8 without BOM, whitespace outside strings or trailing newline. Keys are unique ASCII identifiers in ordinal order. Strings use literal Unicode scalar values, escaping only double quote, backslash and U+0000 through U+001F. Use backslash escapes for quote and backslash and lowercase four-digit `\u` escapes for controls. Reject invalid Unicode. Numbers are decimal integers with no leading zeros or negative zero. Use lowercase JSON booleans and null. Treat IDs as exact integers throughout.
 
 - The root has `core`, `history` and `terrain` at P1.2a. Record named subsystems when introduced. Each task lists its fields, types and ordering in its test fixture.
-- Core includes clock, last applied command sequence, seed, dimensions, rules and schema versions, content digest, settings, next IDs, ordered pending commands and scheduled work. History includes committed event data or its immutable prefix digest and cursor. Terrain includes baseline data and current changes.
+- Core includes clock, highest processed command sequence (including rejections), seed, dimensions, rules and schema versions, content digest, settings, next IDs, ordered pending commands and scheduled work. History includes committed event data or its immutable prefix digest and cursor. Terrain includes baseline data and current changes.
 - Sort entity collections by typed numeric ID, terrain by row then column and queues by due tick then recorded sequence. Preserve meaningful array order such as route steps. Include reservations, partial progress and committed itineraries. Omit lookup caches, camera, frame timings, host paths, wall time and compression details.
 - Compute lowercase hex SHA-256 of each subsystem's canonical bytes and separately of the whole canonical root. Report tick and all digests. On disagreement retain both inputs, the first differing tick and a field diff by subsystem. Hash at requested checkpoints, never per rendered frame.
 - P1.2a commits a hand-authored tiny world, exact canonical bytes and digests. Verify insertion-order independence, a changed counter and a changed terrain field. A changed reference needs a version bump, a stated cause and review.

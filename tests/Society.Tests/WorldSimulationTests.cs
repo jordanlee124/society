@@ -145,6 +145,44 @@ public class WorldSimulationTests
     }
 
     [Fact]
+    public void FailedStepCannotPublishPartialTerrainThroughANewHost()
+    {
+        var system = new RecordingSystem(StepPhase.MovementAndWork, "flood", context =>
+        {
+            context.ReplaceTerrain(TerrainMap.CreateFlat(1, 1));
+            throw new OverflowException();
+        });
+        var simulation = new WorldSimulation(EmptyWorld(), [system]);
+        var host = new WorldHost(simulation);
+
+        Assert.Throws<OverflowException>(() => host.TryStep());
+        Assert.Equal(0UL, host.Current.TerrainRevision);
+        Assert.Throws<InvalidOperationException>(() => new WorldHost(simulation));
+    }
+
+    [Fact]
+    public void CommandsCannotSlipIntoAnAlreadyResolvingBoundary()
+    {
+        WorldState world = EmptyWorld();
+        var system = new RecordingSystem(StepPhase.Commit, "late", context =>
+            Assert.False(world.TryEnqueue(new PendingCommand(context.Boundary.Tick, 1, "late", default))));
+        new WorldSimulation(world, [system]).Step();
+        Assert.Empty(world.PendingCommands);
+    }
+
+    [Fact]
+    public void EarlierQueuedSequenceDoesNotLowerTheCursor()
+    {
+        WorldState world = EmptyWorld();
+        Assert.True(world.TryEnqueue(new PendingCommand(2, 1, "a", default)));
+        Assert.True(world.TryEnqueue(new PendingCommand(1, 2, "a", default)));
+        new WorldSimulation(world).Run(2);
+        Assert.Equal(2UL, world.CommandCursor);
+        Assert.False(world.TryEnqueue(new PendingCommand(3, 1, "a", default)));
+        Assert.False(world.TryEnqueue(new PendingCommand(3, 2, "a", default)));
+    }
+
+    [Fact]
     public void WorkNobodyClaimsFailsLoudly()
     {
         var system = new RecordingSystem(StepPhase.Commit, "forgetful", context =>

@@ -63,6 +63,23 @@ public class HeadlessRunnerTests
     }
 
     [Fact]
+    public async Task IdenticalTruncatedDumpsAreInvalid()
+    {
+        string file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "{");
+            var result = await RunAsync("--compare", file, file);
+            Assert.Equal(2, result.ExitCode);
+            Assert.StartsWith("error:", result.Error);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public async Task ZeroTicksReportsTheInitialWorld()
     {
         var result = await RunAsync("--width", "1", "--height", "1", "--ticks", "0");
