@@ -22,7 +22,7 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
   - Publish the [read-only C# view and 2 × 2 fixture](../view-contract.md). Wire pause and step semantics into a host adapter. Enable headless cell queries. Leave rendering to P1.5.
   - **Verify** — Compare all four cells and edge probes, retain a prior immutable view across a step, and confirm that different host pacing gives identical hashes at equal ticks. After this task passes, use the [parallel editing exercise](../workflow.md) to assess concurrent work separately.
 
-- [ ] **P1.3 — Terrain and climate** (after P1.2b)
+- [x] **P1.3 — Terrain and climate** (after P1.2b)
   - Generate a [bounded region](../systems/world.md) with configurable dimensions, elevation, slope, temperature, rainfall and optional coastline. Return a canonical headless summary.
   - **Verify** — Compare equal seeds, a different seed, invalid dimensions and the 512 × 512 target. Check cell ranges.
 

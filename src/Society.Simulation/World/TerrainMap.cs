@@ -45,7 +45,7 @@ public sealed class TerrainMap
         return new TerrainMap(widthCells, heightCells, 0, all, [.. rivers ?? []]);
     }
 
-    /// <summary>Uniform dry grass. Stands in for generated terrain until P1.3.</summary>
+    /// <summary>Uniform dry grass, for tests that need no geography.</summary>
     public static TerrainMap CreateFlat(int widthCells, int heightCells)
     {
         WorldScale.ValidateDimensions(widthCells, heightCells);
@@ -63,6 +63,29 @@ public sealed class TerrainMap
 
         value = Cells[row * WidthCells + column];
         return true;
+    }
+
+    /// <summary>
+    /// Steepest rise or fall from a cell centre to an orthogonal neighbour, in centimetres per million centimetres.
+    /// Derived from elevation, so it is never stored. Neighbours outside the map are ignored.
+    /// </summary>
+    public long SlopePpm(int column, int row)
+    {
+        if (!TryCell(column, row, out CellView centre))
+        {
+            throw new ArgumentOutOfRangeException(nameof(column), $"Cell ({column}, {row}) is outside the map.");
+        }
+
+        long steepest = 0;
+        foreach (var (x, y) in (ReadOnlySpan<(int, int)>)[(0, -1), (1, 0), (0, 1), (-1, 0)])
+        {
+            if (TryCell(column + x, row + y, out CellView neighbour))
+            {
+                steepest = Math.Max(steepest, Math.Abs((long)neighbour.ElevationCm - centre.ElevationCm));
+            }
+        }
+
+        return steepest * (PpmAccrual.Scale / WorldScale.CmPerCell);
     }
 
     public TerrainMap WithCell(int column, int row, CellView value)
