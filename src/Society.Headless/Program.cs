@@ -3,11 +3,14 @@ using Society.Simulation;
 
 const string Usage = """
     Usage:
-      Society.Headless [--seed N] [--width N] [--height N] [--ticks N] [--every N] [--dump DIR]
+      Society.Headless [--seed N] [--width N] [--height N] [--ticks N] [--every N] [--dump DIR] [QUERY]
+      Society.Headless --fixture tiny [--ticks N] [--every N] [--dump DIR] [QUERY]
       Society.Headless --compare LEFT RIGHT
 
       --every N    also report a checkpoint every N ticks (default 0, final tick only)
       --dump DIR   write canonical state for each checkpoint to DIR/tick-N.json
+      --cell C,R   QUERY: print the cell at a column and row of the final tick
+      --at-cm X,Y  QUERY: print the cell containing a position in centimetres
       --compare    list differing fields between two dumped states (exit 1 if any)
     """;
 
@@ -30,10 +33,12 @@ catch (Exception error) when (error is ArgumentException or FormatException or O
 static int Simulate(RunOptions options)
 {
     // Uniform placeholder terrain until P1.3 supplies the generator.
-    var world = new WorldState(options.Seed, TerrainMap.CreateFlat(options.Width, options.Height));
+    WorldState world = options.UseFixture
+        ? WorldFixtures.CreateTinyWorld()
+        : new WorldState(options.Seed, TerrainMap.CreateFlat(options.Width, options.Height));
     var simulation = new WorldSimulation(world);
     Console.WriteLine(
-        $"rules={SimulationInfo.RulesVersion} seed={options.Seed} width={options.Width} height={options.Height}");
+        $"rules={SimulationInfo.RulesVersion} seed={world.Seed} width={world.Terrain.WidthCells} height={world.Terrain.HeightCells}");
 
     while (world.Tick < options.Ticks)
     {
@@ -46,8 +51,33 @@ static int Simulate(RunOptions options)
     }
 
     Report(world, options.DumpDirectory);
+    IWorldView view = new WorldHost(simulation).Current;
+    if (options.Cell is var (column, row))
+    {
+        PrintCell(view, column, row);
+    }
+
+    if (options.AtCm is var (x, y))
+    {
+        if (view.TryCellAtCm(x, y, out int foundColumn, out int foundRow))
+        {
+            PrintCell(view, foundColumn, foundRow);
+        }
+        else
+        {
+            Console.WriteLine($"position={x},{y} outside");
+        }
+    }
+
     return 0;
 }
+
+static void PrintCell(IWorldView view, int column, int row) =>
+    Console.WriteLine(view.TryCell(column, row, out CellView cell)
+        ? $"cell={column},{row} tick={view.Tick} elevationCm={cell.ElevationCm} temperatureDeciC={cell.TemperatureDeciC} "
+            + $"annualRainMm={cell.AnnualRainMm} fertilityPpm={cell.FertilityPpm} biome={cell.BiomeKey} "
+            + $"openWater={(cell.IsOpenWater ? "true" : "false")}"
+        : $"cell={column},{row} outside");
 
 static void Report(WorldState world, string? dumpDirectory)
 {
@@ -75,6 +105,12 @@ static int Compare(string left, string right)
 
 internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks, ulong Every, string? DumpDirectory)
 {
+    public bool UseFixture { get; private init; }
+
+    public (int Column, int Row)? Cell { get; private init; }
+
+    public (long X, long Y)? AtCm { get; private init; }
+
     public static RunOptions Parse(string[] args)
     {
         var options = new RunOptions(0, 512, 512, 0, 0, null);
@@ -94,13 +130,33 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong Ticks
                 "--ticks" => options with { Ticks = Unsigned(value) },
                 "--every" => options with { Every = Unsigned(value) },
                 "--dump" => options with { DumpDirectory = value },
+                "--fixture" when value == "tiny" => options with { UseFixture = true },
+                "--fixture" => throw new ArgumentException($"Unknown fixture {value}."),
+                "--cell" => options with { Cell = CellIndex(Pair(value)) },
+                "--at-cm" => options with { AtCm = Pair(value) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
+        }
+
+        if (options.UseFixture && args.Any(a => a is "--seed" or "--width" or "--height"))
+        {
+            throw new ArgumentException("A fixture has its own seed and dimensions.");
         }
 
         WorldScale.ValidateDimensions(options.Width, options.Height);
         return options;
     }
+
+    private static (long First, long Second) Pair(string value) =>
+        value.Split(',') is [var first, var second]
+            ? (Signed(first), Signed(second))
+            : throw new ArgumentException($"Expected two comma-separated integers, not '{value}'.");
+
+    private static (int Column, int Row) CellIndex((long First, long Second) pair) =>
+        checked(((int)pair.First, (int)pair.Second));
+
+    private static long Signed(string value) =>
+        long.Parse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 
     private static ulong Unsigned(string value) =>
         ulong.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);

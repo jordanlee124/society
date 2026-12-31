@@ -33,12 +33,29 @@ public class HeadlessRunnerTests
     }
 
     [Theory]
+    [InlineData("--cell", "1,0", "cell=1,0 tick=3 elevationCm=500 temperatureDeciC=170 annualRainMm=850 fertilityPpm=0 biome=lake openWater=true")]
+    [InlineData("--at-cm", "9999,10000", "cell=0,1 tick=3 elevationCm=1600 temperatureDeciC=150 annualRainMm=920 fertilityPpm=600000 biome=forest openWater=false")]
+    [InlineData("--cell", "2,0", "cell=2,0 outside")]
+    [InlineData("--at-cm", "-1,0", "position=-1,0 outside")]
+    public async Task CellQueriesReadTheSharedFixture(string option, string value, string expected)
+    {
+        var result = await RunAsync("--fixture", "tiny", "--ticks", "3", option, value);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.EndsWith(expected, result.Output.TrimEnd());
+    }
+
+    [Theory]
     [InlineData("--width", "0")]
     [InlineData("--height", "-3")]
     [InlineData("--seed", "-1")]
     [InlineData("--ticks", "x")]
     [InlineData("--unknown", "1")]
     [InlineData("--ticks")]
+    [InlineData("--fixture", "huge")]
+    [InlineData("--fixture", "tiny", "--seed", "1")]
+    [InlineData("--cell", "1")]
+    [InlineData("--cell", "1,4294967296")]
     public async Task InvalidArgumentsFailWithUsage(params string[] arguments)
     {
         var result = await RunAsync(arguments);

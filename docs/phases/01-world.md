@@ -18,7 +18,7 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
   - Implement the [simulation contract](../simulation-contract.md), recording handlers for future systems and an initial canonical fixture. The coordinator owns shared types and the headless runner. Accept seed, dimensions and tick count. Emit the checkpoint tick and per-subsystem and root hashes.
   - **Verify** — Check the three published draw vectors, unrelated calls, insertion order, bounds, zero ticks, midnight, tick 8,760 and tick 61,320. Compare two fresh processes. Record platform coverage. Checked so far on Linux x64 with SDK 10.0.116 and runtime 10.0.16. Windows x64 is untested.
 
-- [ ] **P1.2b — Host and view contract** (after P1.2a)
+- [x] **P1.2b — Host and view contract** (after P1.2a)
   - Publish the [read-only C# view and 2 × 2 fixture](../view-contract.md). Wire pause and step semantics into a host adapter. Enable headless cell queries. Leave rendering to P1.5.
   - **Verify** — Compare all four cells and edge probes, retain a prior immutable view across a step, and confirm that different host pacing gives identical hashes at equal ticks. After this task passes, use the [parallel editing exercise](../workflow.md) to assess concurrent work separately.
 
