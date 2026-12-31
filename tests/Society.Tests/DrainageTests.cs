@@ -95,6 +95,8 @@ public class DrainageTests
         Drainage drainage = Drainage.Of(map);
 
         AssertDrains(map, drainage);
+        Assert.All(Enumerable.Range(0, map.Cells.Length).Where(i => map.Cells[i].BiomeKey == Biomes.Sea),
+            i => Assert.Equal(Drainage.NoParent, drainage.Parents[i]));
         var sources = new List<int>();
         foreach (RiverSegment river in map.Rivers)
         {
@@ -128,6 +130,20 @@ public class DrainageTests
         }
 
         static int Index(long x, long y) => (int)(y / 10_000 * 512 + x / 10_000);
+    }
+
+    [Fact]
+    public void DeepSeaCellsOnlyReceiveWhatReachesThem()
+    {
+        Drainage drainage = Drainage.Of(Ground(4, 3,
+        [
+            -10, -10, -10, -10,
+            50, 20, 20, 50,
+            50, 50, 50, 50,
+        ]));
+
+        Assert.All(drainage.Parents[..4].ToArray(), p => Assert.Equal(Drainage.NoParent, p));
+        Assert.Equal([0, 1, 1, 0], drainage.Catchments[..4].ToArray());
     }
 
     [Fact]

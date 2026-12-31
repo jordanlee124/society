@@ -105,7 +105,8 @@ public sealed class Hydrology
         foreach (int index in drainage.Order)
         {
             int parent = drainage.Parents[index];
-            outlets[index] = terrain.Cells[index].ElevationCm >= drainage.SurfacesCm[index] ? Drainage.NoParent
+            outlets[index] = terrain.Cells[index].BiomeKey == Biomes.Sea
+                || terrain.Cells[index].ElevationCm >= drainage.SurfacesCm[index] ? Drainage.NoParent
                 : parent == Drainage.NoParent || outlets[parent] == Drainage.NoParent
                     || drainage.SurfacesCm[parent] != drainage.SurfacesCm[index] ? index
                 : outlets[parent];

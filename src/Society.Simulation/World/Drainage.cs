@@ -138,7 +138,7 @@ public sealed class Drainage
 
         if (joinLakes)
         {
-            JoinLakes(width, elevationsCm, surfaces, parents, order);
+            JoinLakes(width, elevationsCm, sea, surfaces, parents, order);
         }
 
         var catchments = new int[count];
@@ -167,13 +167,13 @@ public sealed class Drainage
     /// Sends each connected lake through the cell of it that popped first, breadth-first through the lake, then
     /// sorts the order again. That cell drains to something popped earlier still, so no cycle can form.
     /// </summary>
-    private static void JoinLakes(int width, int[] elevationsCm, int[] surfaces, int[] parents, int[] order)
+    private static void JoinLakes(int width, int[] elevationsCm, bool[] sea, int[] surfaces, int[] parents, int[] order)
     {
         var joined = new bool[parents.Length];
         var open = new Queue<int>();
         foreach (int outlet in order)
         {
-            if (joined[outlet] || elevationsCm[outlet] >= surfaces[outlet])
+            if (joined[outlet] || sea[outlet] || elevationsCm[outlet] >= surfaces[outlet])
             {
                 continue;
             }
@@ -187,7 +187,7 @@ public sealed class Drainage
                     int column = index % width + x;
                     int neighbour = index + y * width + x;
                     if (column >= 0 && column < width && neighbour >= 0 && neighbour < parents.Length
-                        && !joined[neighbour] && elevationsCm[neighbour] < surfaces[neighbour]
+                        && !joined[neighbour] && !sea[neighbour] && elevationsCm[neighbour] < surfaces[neighbour]
                         && surfaces[neighbour] == surfaces[outlet])
                     {
                         joined[neighbour] = true;
