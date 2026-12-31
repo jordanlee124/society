@@ -12,8 +12,12 @@ public sealed class Drainage
     /// <summary>Marks a sea cell, or a land cell on the map edge that drains off the map.</summary>
     public const int NoParent = -1;
 
-    /// <summary>Neighbour offsets in the contract's order: north, east, south, west.</summary>
-    internal static readonly (int X, int Y)[] Neighbours = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+    /// <summary>
+    /// Neighbour offsets in the contract's order: north, east, south, west, then north-east, south-east, south-west
+    /// and north-west.
+    /// </summary>
+    internal static readonly (int X, int Y)[] Neighbours =
+        [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)];
 
     private readonly int _width;
     private readonly int _height;
@@ -54,11 +58,7 @@ public sealed class Drainage
             [.. terrain.Cells.Select(c => c.ElevationCm)], [.. terrain.Cells.Select(c => c.BiomeKey == Biomes.Sea)]);
     }
 
-    /// <param name="alongGround">
-    /// False for the contract's flood, which visits the lowest water surface first. True visits the lowest ground
-    /// first instead. Water still leaves each basin at its lowest rim, but its path follows the basin floor.
-    /// </param>
-    internal static Drainage Resolve(int width, int height, int[] elevationsCm, bool[] sea, bool alongGround = false)
+    internal static Drainage Resolve(int width, int height, int[] elevationsCm, bool[] sea)
     {
         WorldScale.ValidateDimensions(width, height);
         int count = width * height;
@@ -103,6 +103,35 @@ public sealed class Drainage
             }
         }
 
+        // Where the water surface falls, flow takes the steepest way down. Lower surfaces always popped earlier, so
+        // the pop order still visits each cell after the cell it drains into.
+        for (int index = 0; index < count; index++)
+        {
+            if (parents[index] == NoParent)
+            {
+                continue;
+            }
+
+            long steepest = 0;
+            for (int i = 0; i < Neighbours.Length; i++)
+            {
+                int column = index % width + Neighbours[i].X;
+                int row = index / width + Neighbours[i].Y;
+                if (column < 0 || row < 0 || column >= width || row >= height)
+                {
+                    continue;
+                }
+
+                int neighbour = row * width + column;
+                long fall = ((long)surfaces[index] - surfaces[neighbour]) * (i < 4 ? 1_414 : 1_000);
+                if (fall > steepest)
+                {
+                    steepest = fall;
+                    parents[index] = neighbour;
+                }
+            }
+        }
+
         var catchments = new int[count];
         for (int i = count - 1; i >= 0; i--)
         {
@@ -121,7 +150,7 @@ public sealed class Drainage
             visited[index] = true;
             parents[index] = parent;
             surfaces[index] = surface;
-            open.Enqueue(index, (alongGround && !sea[index] ? elevationsCm[index] : surface, index));
+            open.Enqueue(index, (surface, index));
         }
     }
 

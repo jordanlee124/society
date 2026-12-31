@@ -29,7 +29,8 @@ internal static class Landscape
         Drainage drainage = Drainage.Of(bare);
         bool[] floodplains = drainage.Floodplains(elevations);
         var soil = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Soil, 64, 4, width, height);
-        var woodland = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Woodland, 48, 5, width, height);
+        var woods = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Woodland, 64, 3, width, height);
+        var groves = TerrainGenerator.Noise(seed, TerrainGenerator.Field.Groves, 10, 3, width, height);
 
         var cells = new CellView[bare.Cells.Length];
         var deposits = new List<Deposit>();
@@ -54,7 +55,7 @@ internal static class Landscape
                 cells[index] = cell with
                 {
                     FertilityPpm = Fertility(cell, slope, soil.Sample(column, row), floodplains[index]),
-                    BiomeKey = Biome(cell, slope, woodland.Sample(column, row), floodplains[index]),
+                    BiomeKey = Biome(cell, slope, (woods.Sample(column, row) + groves.Sample(column, row)) / 2, floodplains[index]),
                     IsOpenWater = false,
                 };
                 if (TryDeposit(seed, column, row, slope, out Deposit deposit))
@@ -105,8 +106,12 @@ internal static class Landscape
             return Biomes.Wetland;
         }
 
-        // Trees cover more of the land as rain rises. The noise gathers them into woods.
-        long cover = One * 30L / 100 + One * 30L / 100 * Between(cell.AnnualRainMm, 450, 1_500) / Ppm;
+        // Trees need rain, thin out towards the cold tree line and hold the slopes better than open plains. The
+        // noise gathers them into woods with ragged edges and clearings.
+        long cover = One * 33L / 100
+            + One * 22L / 100 * Between(cell.AnnualRainMm, 450, 1_400) / Ppm
+            + One * 14L / 100 * Between(slopePpm, 20_000, 150_000) / Ppm
+            - One * 25L / 100 * (Ppm - Between(cell.TemperatureDeciC, TundraBelowDeciC, 50)) / Ppm;
         return woodlandNoise < cover ? Biomes.Forest : Biomes.Grass;
     }
 

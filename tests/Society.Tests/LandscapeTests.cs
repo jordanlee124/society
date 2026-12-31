@@ -41,7 +41,7 @@ public class LandscapeTests
     [Fact]
     public void GeneratedLandIsConsistent()
     {
-        TerrainMap map = TerrainGenerator.Generate(42, 512, 512, new TerrainSettings());
+        TerrainMap map = RegionalMaps.Of(42);
         SiteMap sites = SiteMap.Of(map);
 
         Assert.All(map.Cells, c => Assert.InRange(c.FertilityPpm, 0, c.IsOpenWater ? 0 : 1_000_000));
@@ -155,7 +155,7 @@ public class LandscapeTests
     [Fact]
     public void LargeRiversAreNavigableAndHardToCross()
     {
-        TerrainMap map = TerrainGenerator.Generate(42, 512, 512, new TerrainSettings());
+        TerrainMap map = RegionalMaps.Of(42);
         SiteMap sites = SiteMap.Of(map);
         int large = 0;
         foreach (RiverSegment river in map.Rivers)

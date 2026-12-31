@@ -33,6 +33,8 @@ public sealed class SiteMap
     private const long HardCrossingSlopePpm = 150_000;
     private const int ShelterCells = 20;
 
+    private static readonly (int X, int Y)[] Orthogonal = Drainage.Neighbours[..4];
+
     private readonly TerrainMap _terrain;
     private readonly SiteView[] _sites;
 
@@ -130,7 +132,7 @@ public sealed class SiteMap
 
         while (open.TryDequeue(out int index))
         {
-            foreach (var (x, y) in Drainage.Neighbours)
+            foreach (var (x, y) in Orthogonal)
             {
                 int column = index % width + x;
                 int row = index / width + y;
@@ -148,7 +150,7 @@ public sealed class SiteMap
 
     private static bool HasNeighbour(TerrainMap terrain, int index, string biomeKey)
     {
-        foreach (var (x, y) in Drainage.Neighbours)
+        foreach (var (x, y) in Orthogonal)
         {
             if (terrain.TryCell(index % terrain.WidthCells + x, index / terrain.WidthCells + y, out CellView cell)
                 && cell.BiomeKey == biomeKey)
@@ -166,10 +168,10 @@ public sealed class SiteMap
     /// </summary>
     private static bool IsHarbour(TerrainMap terrain, int column, int row)
     {
-        foreach (var (x, y) in Drainage.Neighbours)
+        foreach (var (x, y) in Orthogonal)
         {
             if (terrain.TryCell(column + x, row + y, out CellView cell) && cell.BiomeKey == Biomes.Sea
-                && Drainage.Neighbours.Count(d => MeetsLand(column + x, row + y, d.X, d.Y)) >= 3)
+                && Orthogonal.Count(d => MeetsLand(column + x, row + y, d.X, d.Y)) >= 3)
             {
                 return true;
             }

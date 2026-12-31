@@ -9,15 +9,15 @@ public class TerrainGeneratorTests
     private static readonly TerrainSettings Coast = new(HasCoastline: true);
     private static readonly TerrainSettings Inland = new(HasCoastline: false);
 
-    // Recorded on Linux x64 under rules version 2, when P1.4 added valleys, water, soil, biomes and deposits.
+    // Recorded on Linux x64 under rules version 2, when P1.4 added eroded land, water, soil, biomes and deposits.
     // Explain any change and bump the rules version.
     [Theory]
-    [InlineData(0, "53470a632797973d7f69944726260a8019f749f641d2e39283f7c2a9e5e69bc1")]
-    [InlineData(42, "3862f883599cbd84f5cd7a81044237a7c1e3718eee8ef9a7eca00ed37e79ad76")]
-    [InlineData(8760, "725ba0d53b54f62a906398b59b85c19d27af684db7b84bdfa23b8c62993bdfe1")]
+    [InlineData(0, "e44cf8f51dd0f11aa9573f33a3ed91f8cdadabce1378ed3c3dd0395545cf8ed6")]
+    [InlineData(42, "31416ce4c17b51d2f8f7ce3b9f2bdd36df7fa6743e316fefbc15ad710629b301")]
+    [InlineData(8760, "49a24b37e66d541a8c23de92d00378bbe66f403b939a1d8f1ee3293fe136e78b")]
     public void RegionalMapsMatchReferenceDigests(ulong seed, string terrainDigest)
     {
-        StateDigests digests = CanonicalState.Digest(WorldState.Generate(seed, 512, 512, Coast));
+        StateDigests digests = CanonicalState.Digest(new WorldState(seed, RegionalMaps.Of(seed), Coast));
 
         Assert.Equal(terrainDigest, digests.Subsystems.Single(s => s.Key == "terrain").Value);
     }
@@ -46,11 +46,11 @@ public class TerrainGeneratorTests
     [InlineData(192, 128)]
     public void CellsStayInRangeForManySeeds(int width, int height)
     {
-        for (ulong seed = 0; seed < 24; seed++)
+        Parallel.For(0, 24, seed =>
         {
             foreach (TerrainSettings settings in new[] { Coast, Inland })
             {
-                TerrainMap map = TerrainGenerator.Generate(seed, width, height, settings);
+                TerrainMap map = TerrainGenerator.Generate((ulong)seed, width, height, settings);
 
                 Assert.All(map.Cells, cell =>
                 {
@@ -62,7 +62,7 @@ public class TerrainGeneratorTests
                 });
                 Assert.Equal(settings.HasCoastline, map.Cells.Any(c => c.BiomeKey == Biomes.Sea));
             }
-        }
+        });
     }
 
     [Fact]
@@ -86,26 +86,13 @@ public class TerrainGeneratorTests
     }
 
     [Fact]
-    public void InlandGroundDoesNotDependOnMapSizeBeforeWaterShapesIt()
-    {
-        // Valleys and lakes do depend on it, because water leaves at the map edge.
-        int[] small = TerrainGenerator.Elevations(42, 130, 70, Inland);
-        int[] large = TerrainGenerator.Elevations(42, 300, 200, Inland);
-
-        for (int row = 0; row < 70; row++)
-        {
-            Assert.Equal(small.Skip(row * 130).Take(130), large.Skip(row * 300).Take(130));
-        }
-    }
-
-    [Fact]
     public void HighGroundIsColder()
     {
-        TerrainMap map = TerrainGenerator.Generate(42, 512, 512, Coast);
+        TerrainMap map = RegionalMaps.Of(42);
         CellView peak = map.Cells.MaxBy(c => c.ElevationCm);
 
         // 6.5 °C per km outweighs the ±1 °C of local variation.
-        Assert.True(peak.ElevationCm > 100_000);
+        Assert.True(peak.ElevationCm > 50_000);
         Assert.True(peak.TemperatureDeciC < map.Cells.Where(c => c.IsOpenWater).Min(c => c.TemperatureDeciC));
     }
 

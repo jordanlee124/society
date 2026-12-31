@@ -11,9 +11,9 @@ public class DrainageTests
         TerrainMap map = Ground(3, 3, 100, 100, 100, 100, 20, 100, 100, 100, 100);
         Drainage drainage = Drainage.Of(map);
 
-        // All rims tie, so the lowest index pops first and the north rim claims the centre.
+        // All rims tie, so the lowest index pops first and the north-west rim claims the centre.
         Assert.Equal(100, drainage.SurfacesCm[4]);
-        Assert.Equal(1, drainage.Parents[4]);
+        Assert.Equal(0, drainage.Parents[4]);
         TerrainMap filled = Landscape.Resolve(0, map);
         Assert.Equal((Biomes.Lake, true, 20), (filled.Cells[4].BiomeKey, filled.Cells[4].IsOpenWater, filled.Cells[4].ElevationCm));
         Assert.True(SiteMap.Of(filled).TryCell(1, 1, out SiteView site));
@@ -89,7 +89,7 @@ public class DrainageTests
     [InlineData(42, false)]
     public void GeneratedWaterReachesTheSeaOrTheMapEdge(ulong seed, bool coast)
     {
-        TerrainMap map = TerrainGenerator.Generate(seed, 512, 512, new TerrainSettings(coast));
+        TerrainMap map = RegionalMaps.Of(seed, coast);
         Drainage drainage = Drainage.Of(map);
 
         AssertDrains(map, drainage);
@@ -125,37 +125,56 @@ public class DrainageTests
     }
 
     [Fact]
-    public void ShallowBasinsAreCutOpenAndDeepOnesKeepALake()
+    public void FlowTakesTheSteepestFallWithDiagonalsMeasuredByLength()
     {
-        Assert.Empty(LakesAfterCarving(floorCm: 9_000));
-        Assert.NotEmpty(LakesAfterCarving(floorCm: 1_000));
+        // From 100 cm the north falls 70 over one cell. The north-east falls 98 over 1.414 cells, or 69.
+        Assert.Equal(1, Parent(northEast: 2));
+        // At 100 it falls 71 per cell and wins.
+        Assert.Equal(2, Parent(northEast: 0));
 
-        static int[] LakesAfterCarving(int floorCm)
-        {
-            const int Side = 21;
-            int[] ground = [.. Enumerable.Repeat(10_000, Side * Side)];
-            ground[10 * Side + 10] = floorCm;
-            ground[0] = 0;
-            bool[] sea = SeaFlood.Mark(Side, Side, ground);
-            ValleyCarver.Carve(Side, Side, ground, sea);
-
-            Assert.Equal(0, ground[0]);
-            // A later pass may route a channel over the old floor, which costs it 1 cm.
-            Assert.InRange(ground[10 * Side + 10], floorCm - 3, floorCm);
-            Assert.All(ground.Where((_, i) => !sea[i] && i != 10 * Side + 10), g => Assert.InRange(g, 6_000, 10_000));
-            Drainage drainage = Drainage.Resolve(Side, Side, ground, sea);
-            return [.. Enumerable.Range(0, ground.Length).Where(i => ground[i] < drainage.SurfacesCm[i])];
-        }
+        static int Parent(int northEast) => Drainage.Resolve(
+            3, 3, [200, 30, northEast, 200, 100, 200, 200, 200, 200], new bool[9]).Parents[4];
     }
 
-    [Fact]
-    public void CarvingLeavesHollowsBelowSeaLevelAlone()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    [InlineData(42)]
+    [InlineData(8760)]
+    public void GeneratedWaterFormsLongRiversAndFewLakes(ulong seed)
     {
-        int[] ground = [90, 90, 90, 90, -40, 90, 90, 90, 90];
-        ValleyCarver.Carve(3, 3, ground, new bool[9]);
+        TerrainMap map = RegionalMaps.Of(seed);
+        Drainage drainage = Drainage.Of(map);
+        int land = map.Cells.Count(c => c.BiomeKey != Biomes.Sea);
+        int lake = map.Cells.Count(c => c.BiomeKey == Biomes.Lake);
 
-        Assert.Equal(-40, ground[4]);
-        Assert.All(ground.Where((_, i) => i != 4), g => Assert.InRange(g, 1, 90));
+        // Uncarved noise put 12% to 22% of the land under lakes.
+        Assert.InRange(lake, 1, land * 5 / 100);
+        // One river system gathers at least 100 km².
+        Assert.True(drainage.Catchments.ToArray().Max() >= 10_000);
+        // Flow locked to the grid would have no diagonals. Long straight reaches were the fault in the first version.
+        int diagonal = map.Rivers.Count(r => r.X1Cm != r.X2Cm && r.Y1Cm != r.Y2Cm);
+        Assert.InRange(diagonal, map.Rivers.Length / 4, map.Rivers.Length * 3 / 4);
+        Assert.InRange(LongestStraightReach(map, drainage), 2, 40);
+    }
+
+    /// <summary>Most consecutive river segments that share one direction.</summary>
+    private static int LongestStraightReach(TerrainMap map, Drainage drainage)
+    {
+        var reaches = new Dictionary<int, int>();
+        var directions = map.Rivers.ToDictionary(
+            r => (int)(r.Y1Cm / 10_000 * map.WidthCells + r.X1Cm / 10_000), r => (r.X2Cm - r.X1Cm, r.Y2Cm - r.Y1Cm));
+        foreach (int index in drainage.Order)
+        {
+            if (directions.TryGetValue(index, out var direction))
+            {
+                int parent = drainage.Parents[index];
+                bool same = directions.TryGetValue(parent, out var next) && next == direction;
+                reaches[index] = same ? reaches[parent] + 1 : 1;
+            }
+        }
+
+        return reaches.Values.Max();
     }
 
     /// <summary>Follows every cell to an end and checks that all flow is counted there.</summary>
