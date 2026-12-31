@@ -53,8 +53,13 @@ Catchment area decides where a channel can form. Climate decides how much water 
 | Fertility | A floodplain on reliable water ignores the rain limit and then recovers a third of what is missing, scaled by warmth. One on a seasonal river only recovers a sixth |
 | Biome | A floodplain on reliable water in a desert climate is grass. Wetland needs reliable water |
 | Crossing | A dry bed adds no time. A flowing river can be forded unless it is at least 10 m wide or runs through slopes of 15% or more, which need a bridge or boat |
-| Navigation | A river with a dry-season flow of at least 2,000 litres per second and a fall of at most 1% along the segment, measured to the water surface where it meets a lake or the sea, carries boats all year |
-| Settlement | Score water, food, building ground, trade and flood risk separately for [site selection](settlements.md). Land 2 km or more from reliable water is unsuitable, as is a slope of 15% or more. Slopes up to 2% score full ground, and trade counts within 5 km of a navigable river or harbour. The total weighs water 30%, food 30%, ground 20% and trade 20%, less 15% on a floodplain |
+| Navigation | A river with a dry-season flow of at least 2,000 litres per second and a fall of at most 1% along the segment, measured to the water surface where it meets a lake or the sea, carries boats all year. Open water is navigable from 2 m deep |
+| Settlement | Score water, food, building ground, trade and flood risk separately for [site selection](settlements.md). Land 2 km or more from reliable water is unsuitable, as is a slope of 15% or more. Slopes up to 2% score full ground, and trade counts within 5 km of a navigable river, a navigable lake or a sheltered harbour. Deep sea off an exposed shore gives none. The total weighs water 30%, food 30%, ground 20% and trade 20%, less 15% on a floodplain |
+
+### Future improvements
+
+- **Vessel-specific navigation:** replace the single depth and flow limits with limits for each [vessel type](trade.md), so that small boats can use smaller rivers. Check harbour depth then too, since only shelter counts now.
+- **Seasonal flooding:** vary river flow through the year, so that floodplains flood, recover and renew their soil as [conditions change](environment.md).
 
 ## Checks
 

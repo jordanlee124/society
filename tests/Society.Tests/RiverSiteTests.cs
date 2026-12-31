@@ -118,6 +118,81 @@ public class RiverSiteTests
     }
 
     [Fact]
+    public void SeaTradeNeedsAShelteredHarbour()
+    {
+        CellView sea = Grass with { ElevationCm = -3_000, BiomeKey = Biomes.Sea, IsOpenWater = true };
+
+        // Deep water lies off both shores. Only the inlet, with land on three sides, shelters a boat.
+        SiteView[] exposed = Coast(inlet: false, null);
+        Assert.All(exposed, s => Assert.Equal((false, 0), (s.IsHarbour, s.Score.TradePpm)));
+
+        SiteView[] sheltered = Coast(inlet: true, null);
+        Assert.Equal((true, 1_000_000), (sheltered[12].IsHarbour, sheltered[12].Score.TradePpm));
+        // The open shore beside it is no harbour, but its people can walk to one.
+        Assert.False(sheltered[5].IsHarbour);
+        Assert.InRange(sheltered[5].Score.TradePpm, 1, 999_999);
+
+        // A navigable river needs no harbour, even where it meets an exposed shore.
+        var river = new RiverSegment(25_000, 15_000, 25_000, 5_000, 2_000, 2_000);
+        SiteView mouth = Coast(inlet: false, river)[7];
+        Assert.Equal((true, false, 1_000_000), (mouth.IsNavigable, mouth.IsHarbour, mouth.Score.TradePpm));
+        Assert.Equal(0, Coast(inlet: false, river with { DryFlowLps = 1_999 })[7].Score.TradePpm);
+
+        SiteView[] Coast(bool inlet, RiverSegment? channel)
+        {
+            CellView[] cells = [.. Enumerable.Range(0, 20).Select(i => i < 5 || (inlet && i == 7) ? sea : Grass)];
+            SiteMap sites = SiteMap.Of(TerrainMap.Create(5, 4, cells, channel is { } one ? [one] : null));
+            return [.. Enumerable.Range(0, 20).Select(i =>
+                sites.TryCell(i % 5, i / 5, out SiteView site) ? site : throw new InvalidOperationException())];
+        }
+    }
+
+    [Theory]
+    [InlineData(200, 1_000_000)]
+    [InlineData(199, 0)]
+    public void NavigableLakesCarryTradeWithoutAHarbour(int depthCm, int expected)
+    {
+        // One pit, filled to the top of its banks.
+        CellView bank = Grass with { ElevationCm = 1_000 };
+        CellView[] cells = [.. Enumerable.Repeat(bank, 9)];
+        cells[4] = bank with { ElevationCm = 1_000 - depthCm, BiomeKey = Biomes.Lake, IsOpenWater = true };
+        SiteMap sites = SiteMap.Of(TerrainMap.Create(3, 3, cells));
+
+        Assert.True(sites.TryCell(1, 0, out SiteView shore));
+        Assert.Equal((false, expected), (shore.IsHarbour, shore.Score.TradePpm));
+    }
+
+    [Fact]
+    public void GeneratedOpenCoastHasNoFullTradeAccess()
+    {
+        TerrainMap map = RegionalMaps.Of(42);
+        SiteMap sites = SiteMap.Of(map);
+
+        // This shore of the reference seed scored full trade access from the open sea beside it.
+        Assert.True(sites.TryCell(24, 32, out SiteView reported));
+        Assert.False(reported.IsHarbour);
+        Assert.True(reported.Score.TradePpm < 1_000_000);
+
+        int harbours = 0;
+        for (int i = 0; i < map.Cells.Length; i++)
+        {
+            int column = i % map.WidthCells;
+            int row = i / map.WidthCells;
+            Assert.True(sites.TryCell(column, row, out SiteView site));
+            harbours += site.IsHarbour ? 1 : 0;
+            if (site.Score.TradePpm == 1_000_000)
+            {
+                Assert.True(site.IsHarbour || site.IsNavigable || BesideLake(column, row), $"Cell ({column}, {row})");
+            }
+        }
+
+        Assert.True(harbours > 0);
+
+        bool BesideLake(int column, int row) => new[] { (0, -1), (1, 0), (0, 1), (-1, 0) }.Any(d =>
+            map.TryCell(column + d.Item1, row + d.Item2, out CellView cell) && cell.BiomeKey == Biomes.Lake);
+    }
+
+    [Fact]
     public void GroundScoreFallsFromTwoToFifteenPercent()
     {
         RiverSegment river = River(0, 50, 5);

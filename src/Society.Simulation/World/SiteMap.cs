@@ -20,7 +20,7 @@ public enum RiverCrossing
 /// <param name="WaterPpm">Falls from full at reliable fresh water to zero 2 km away. Seasonal water does not count.</param>
 /// <param name="FoodPpm">Soil fertility.</param>
 /// <param name="GroundPpm">Falls from full on slopes of 2% to zero at 15%. None on a salt pan.</param>
-/// <param name="TradePpm">Falls from full at a navigable river or harbour to zero 5 km away.</param>
+/// <param name="TradePpm">Falls from full at a navigable river, navigable lake or sheltered harbour to zero 5 km away. Open coast alone gives none.</param>
 /// <param name="FloodRiskPpm">Full on a floodplain. Counts against the site.</param>
 public readonly record struct SiteScore(int WaterPpm, int FoodPpm, int GroundPpm, int TradePpm, int FloodRiskPpm)
 {
@@ -117,8 +117,9 @@ public sealed class SiteMap
         long?[] freshwater = Distances(terrain, walk, i => lakeside[i] || rivers[i]?.Regime == RiverRegime.Permanent);
         long?[] seasonalWater = Distances(
             terrain, walk, i => lakeside[i] || rivers[i]?.Regime is RiverRegime.Permanent or RiverRegime.Seasonal);
+        // Boats can land anywhere on a lake. On the sea they need a harbour, however deep the water off the shore.
         long?[] trade = Distances(terrain, walk, i => navigable[i] || harbours[i]
-            || HasNeighbour(terrain, i, n => navigable[n] && terrain.Cells[n].IsOpenWater));
+            || HasNeighbour(terrain, i, n => navigable[n] && terrain.Cells[n].BiomeKey == Biomes.Lake));
 
         var sites = new SiteView[elevations.Length];
         for (int index = 0; index < sites.Length; index++)
