@@ -95,10 +95,10 @@ public sealed class Hydrology
             }
         }
 
-        return new Hydrology(mean, dry, losses, DryLakes(terrain.WidthCells, drainage, outlets, surplus));
+        return new Hydrology(mean, dry, losses, [.. outlets.Select(o => o != Drainage.NoParent && surplus[o] < 0)]);
     }
 
-    /// <summary>For each lake cell the last cell of its lake that its water passes through, otherwise no parent.</summary>
+    /// <summary>For each lake cell the one cell its whole lake drains through, otherwise no parent.</summary>
     private static int[] LakeOutlets(TerrainMap terrain, Drainage drainage)
     {
         var outlets = new int[terrain.Cells.Length];
@@ -112,48 +112,6 @@ public sealed class Hydrology
         }
 
         return outlets;
-    }
-
-    /// <summary>Judges each connected lake as one, because it can drain through several outlets.</summary>
-    private static bool[] DryLakes(int width, Drainage drainage, int[] outlets, long[] surplus)
-    {
-        var dried = new bool[outlets.Length];
-        var seen = new bool[outlets.Length];
-        for (int start = 0; start < outlets.Length; start++)
-        {
-            if (seen[start] || outlets[start] == Drainage.NoParent)
-            {
-                continue;
-            }
-
-            var lake = new List<int> { start };
-            seen[start] = true;
-            long balance = 0;
-            for (int i = 0; i < lake.Count; i++)
-            {
-                int index = lake[i];
-                balance += outlets[index] == index ? surplus[index] : 0;
-                foreach (var (x, y) in Drainage.Neighbours)
-                {
-                    int column = index % width + x;
-                    int neighbour = index + y * width + x;
-                    if (column >= 0 && column < width && neighbour >= 0 && neighbour < outlets.Length
-                        && !seen[neighbour] && outlets[neighbour] != Drainage.NoParent
-                        && drainage.SurfacesCm[neighbour] == drainage.SurfacesCm[index])
-                    {
-                        seen[neighbour] = true;
-                        lake.Add(neighbour);
-                    }
-                }
-            }
-
-            foreach (int index in lake)
-            {
-                dried[index] = balance < 0;
-            }
-        }
-
-        return dried;
     }
 
     /// <summary>Yearly evaporation that heat could drive from open water, in millimetres.</summary>

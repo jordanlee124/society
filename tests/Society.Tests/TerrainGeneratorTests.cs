@@ -9,12 +9,12 @@ public class TerrainGeneratorTests
     private static readonly TerrainSettings Coast = new(HasCoastline: true);
     private static readonly TerrainSettings Inland = new(HasCoastline: false);
 
-    // Recorded on Linux x64 under rules version 3, when P1.4 made rivers depend on climate. Version 2 had eroded land, water, soil, biomes and deposits.
+    // Recorded on Linux x64 under rules version 3, when P1.4 made rivers depend on climate and dried up lakes that lose more than they get. Version 2 had eroded land, water, soil, biomes and deposits.
     // Explain any change and bump the rules version.
     [Theory]
-    [InlineData(0, "7a1c4f28e4ee219b03d30eed1d73ce614a5cb318cefaf19a135fd9b6f2d01927")]
-    [InlineData(42, "6ad0ce91dba94b694e70b25fd596ae46aa6ef127dbb911483527b3c21b14dfe2")]
-    [InlineData(8760, "59030dcd1165c0bab45b3925aa386127b320738881ca3e4c7f228b0de3f4c599")]
+    [InlineData(0, "30a13db07855477a7f891af777fe812d3c59b8228845660128c7d47ff59c76f1")]
+    [InlineData(42, "0cd788ac865964aee3837b0e9290038eec480ac05d4331172a17b1153a60b5e7")]
+    [InlineData(8760, "5dcc0b638fc59fe135a9f37900f9ebeb04443d47dde0fbc03b1c2221e723d5ce")]
     public void RegionalMapsMatchReferenceDigests(ulong seed, string terrainDigest)
     {
         StateDigests digests = CanonicalState.Digest(new WorldState(seed, RegionalMaps.Of(seed), Coast));

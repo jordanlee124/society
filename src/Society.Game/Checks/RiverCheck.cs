@@ -231,7 +231,9 @@ public partial class RiverCheck : Node
                 continue;
             }
 
-            Expect(result, regime == RiverRegime.Permanent ? drawn == middles.Length : drawn > 0 && drawn < middles.Length);
+            Expect(result, regime == RiverRegime.Permanent ? drawn == middles.Length
+                // Two thirds of the pattern is dash.
+                : drawn >= middles.Length * 0.4 && drawn <= middles.Length * 0.9);
         }
     }
 

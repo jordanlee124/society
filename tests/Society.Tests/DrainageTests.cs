@@ -86,6 +86,8 @@ public class DrainageTests
     [InlineData(0, true)]
     [InlineData(42, true)]
     [InlineData(8760, true)]
+    [InlineData(7, true)]
+    [InlineData(16, true)]
     [InlineData(42, false)]
     public void GeneratedWaterReachesTheSeaOrTheMapEdge(ulong seed, bool coast)
     {
@@ -115,6 +117,8 @@ public class DrainageTests
         Assert.Empty(Enumerable.Range(0, map.Cells.Length)
             .Where(i => !map.Cells[i].IsOpenWater && map.Cells[i].BiomeKey != Biomes.SaltPan && drainage.Catchments[i] >= 1_000)
             .Except(sources));
+        Assert.All(map.Rivers, r => Assert.True(
+            r.MeanFlowLps == 0 || map.Cells[Index(r.X1Cm, r.Y1Cm)].BiomeKey != Biomes.SaltPan));
         for (int i = 0; i < map.Cells.Length; i++)
         {
             CellView cell = map.Cells[i];

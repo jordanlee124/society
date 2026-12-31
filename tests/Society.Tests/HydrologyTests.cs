@@ -87,14 +87,22 @@ public class HydrologyTests
         AssertBalances(DesertRiver(60, Wet));
         AssertBalances(Confluence());
 
-        TerrainMap basin = DesertRiver(60, Wet, basin: true);
+        AssertLakeEvaporates(DesertRiver(60, Wet, basin: true));
+        // Falling north, three lake cells touch the spill. The lake must still pay as one.
+        AssertLakeEvaporates(Mirror(DesertRiver(60, Wet, basin: true)));
+    }
+
+    private static TerrainMap Mirror(TerrainMap map) => TerrainMap.Create(
+        map.WidthCells, map.HeightCells, map.Cells.Chunk(map.WidthCells).Reverse().SelectMany(row => row));
+
+    private static void AssertLakeEvaporates(TerrainMap basin)
+    {
         Drainage drainage = Drainage.Of(basin);
         long[] losses = Hydrology.Of(basin, drainage).Losses.ToArray();
         int[] lake = [.. Enumerable.Range(0, losses.Length)
             .Where(i => basin.Cells[i].ElevationCm < drainage.SurfacesCm[i])];
-        // The river fills the lake, whose cells evaporate 1,606 mm more than their rain over 10,000 m². A few shore
-        // cells spill down the valley side by themselves, where the river cannot make up their loss.
-        Assert.InRange(lake.Sum(i => losses[i]), lake.Length * 16_060L * 98 / 100, lake.Length * 16_070L);
+        // The river fills the lake, and every one of its cells evaporates 1,606 mm more than its rain over 10,000 m².
+        Assert.InRange(lake.Sum(i => losses[i]), lake.Length * 16_050L, lake.Length * 16_070L);
         AssertBalances(basin);
     }
 

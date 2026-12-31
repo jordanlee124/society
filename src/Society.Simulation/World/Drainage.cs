@@ -55,10 +55,14 @@ public sealed class Drainage
         ArgumentNullException.ThrowIfNull(terrain);
         return Resolve(
             terrain.WidthCells, terrain.HeightCells,
-            [.. terrain.Cells.Select(c => c.ElevationCm)], [.. terrain.Cells.Select(c => c.BiomeKey == Biomes.Sea)]);
+            [.. terrain.Cells.Select(c => c.ElevationCm)], [.. terrain.Cells.Select(c => c.BiomeKey == Biomes.Sea)],
+            joinLakes: true);
     }
 
-    internal static Drainage Resolve(int width, int height, int[] elevationsCm, bool[] sea)
+    /// <param name="joinLakes">
+    /// Whether each connected lake gets one outlet. Shaping land skips it, since only the water balance needs it.
+    /// </param>
+    internal static Drainage Resolve(int width, int height, int[] elevationsCm, bool[] sea, bool joinLakes = false)
     {
         WorldScale.ValidateDimensions(width, height);
         int count = width * height;
@@ -132,6 +136,11 @@ public sealed class Drainage
             }
         }
 
+        if (joinLakes)
+        {
+            JoinLakes(width, elevationsCm, surfaces, parents, order);
+        }
+
         var catchments = new int[count];
         for (int i = count - 1; i >= 0; i--)
         {
@@ -151,6 +160,61 @@ public sealed class Drainage
             parents[index] = parent;
             surfaces[index] = surface;
             open.Enqueue(index, (surface, index));
+        }
+    }
+
+    /// <summary>
+    /// Sends each connected lake through the cell of it that popped first, breadth-first through the lake, then
+    /// sorts the order again. That cell drains to something popped earlier still, so no cycle can form.
+    /// </summary>
+    private static void JoinLakes(int width, int[] elevationsCm, int[] surfaces, int[] parents, int[] order)
+    {
+        var joined = new bool[parents.Length];
+        var open = new Queue<int>();
+        foreach (int outlet in order)
+        {
+            if (joined[outlet] || elevationsCm[outlet] >= surfaces[outlet])
+            {
+                continue;
+            }
+
+            joined[outlet] = true;
+            open.Enqueue(outlet);
+            while (open.TryDequeue(out int index))
+            {
+                foreach (var (x, y) in Neighbours)
+                {
+                    int column = index % width + x;
+                    int neighbour = index + y * width + x;
+                    if (column >= 0 && column < width && neighbour >= 0 && neighbour < parents.Length
+                        && !joined[neighbour] && elevationsCm[neighbour] < surfaces[neighbour]
+                        && surfaces[neighbour] == surfaces[outlet])
+                    {
+                        joined[neighbour] = true;
+                        parents[neighbour] = index;
+                        open.Enqueue(neighbour);
+                    }
+                }
+            }
+        }
+
+        // Place every cell after the ones downstream of it, otherwise keeping the pop order.
+        int[] popped = [.. order];
+        var placed = new bool[parents.Length];
+        var path = new Stack<int>();
+        int next = 0;
+        foreach (int start in popped)
+        {
+            for (int at = start; at != NoParent && !placed[at]; at = parents[at])
+            {
+                placed[at] = true;
+                path.Push(at);
+            }
+
+            while (path.TryPop(out int at))
+            {
+                order[next++] = at;
+            }
         }
     }
 
