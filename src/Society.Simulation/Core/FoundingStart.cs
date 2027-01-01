@@ -9,7 +9,7 @@ internal sealed record FoundingStart(
 {
     /// <summary>
     /// Follows from the survey and the catalogue alone. A new world commits the result. A loaded one is compared with
-    /// it, using the survey in its own history, so that loading never looks at the terrain again.
+    /// it, using the survey in its own history, so that land which changed since cannot alter the outcome.
     /// </summary>
     public static FoundingStart From(FoundingSurvey survey, Catalogue catalogue, Func<string, ulong> issueId)
     {

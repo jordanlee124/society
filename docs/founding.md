@@ -2,7 +2,7 @@
 
 [Phase 2](phases/02-settlements.md) · [Balance and roster](phase-2-balance.md) · [Simulation rules](simulation-contract.md) · [Save contract](save-contract.md)
 
-P2.1 answers one question. Given a surveyed region and one arriving group, where can they make camp, and why? This is a specification for the first Phase 2 implementation. Phase 1 on `b890234` implements terrain, site data and saves.
+P2.1 answers one question. Given a surveyed region and one arriving group, where can they make camp, and why? P2.1 implements this specification on the terrain, site data and saves of Phase 1.
 
 ## When the world starts
 

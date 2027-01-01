@@ -124,27 +124,27 @@ public class FoundingSaveTests
     [InlineData("noted", "\"column\":0,\"foundedTick\"", "\"column\":3,\"foundedTick\"")]
     [InlineData("noted", "\"foundedTick\":0", "\"foundedTick\":1")]
     [InlineData("noted", "\"winner\":{\"column\":0", "\"winner\":{\"column\":2")]
-    // Counts, scores, rank and opening stock.
-    [InlineData("river", "\"eligibleCount\":3", "\"eligibleCount\":2")]
-    [InlineData("river", "\"occupied\":0", "\"occupied\":1")]
-    [InlineData("river", "\"eligibleCount\":3", "\"eligibleCount\":4", "\"occupied\":0", "\"occupied\":-1")]
-    [InlineData("river", "\"ground\":0,\"no-water\"", "\"no-water\"")]
-    [InlineData("river", "\"foundingPpm\":744000", "\"foundingPpm\":744001")]
-    [InlineData("river", "\"foundingPpm\":732000", "\"foundingPpm\":731999")]
-    [InlineData("river", "\"geographyPpm\":680000", "\"geographyPpm\":680001")]
-    [InlineData("river", "\"waterPpm\":1000000,\"woodDistanceCm\":20000", "\"waterPpm\":900000,\"woodDistanceCm\":20000")]
-    [InlineData("river", "\"woodDistanceCm\":20000,\"woodPpm\":1000000", "\"woodDistanceCm\":20000,\"woodPpm\":999999")]
-    [InlineData("river", "\"woodDistanceCm\":20000", "\"woodDistanceCm\":150000")]
-    [InlineData("river", "\"foodPpm\":600000,\"foundingPpm\":732000,\"geographyPpm\":665000", "\"foodPpm\":800000,\"foundingPpm\":780000,\"geographyPpm\":725000")]
-    [InlineData("river", "\"runnerUp\":{\"column\":1", "\"runnerUp\":{\"column\":0")]
-    [InlineData("river", "\"runnerUp\":{\"column\":1", "\"runnerUp\":{\"column\":3")]
-    [InlineData("river", "\"runnerUp\":" + MiddleCandidate, "\"runnerUp\":null")]
-    [InlineData("lone", "\"runnerUp\":null", "\"runnerUp\":" + MiddleCandidate)]
-    [InlineData("sea", "\"winner\":null", "\"winner\":" + MiddleCandidate)]
-    [InlineData("sea", "\"eligibleCount\":0", "\"eligibleCount\":1", "\"water\":6", "\"water\":5")]
-    [InlineData("river", "\"firewood\":288000", "\"firewood\":287999")]
-    [InlineData("river", "\"firewood\":288000", "\"firewood\":-1")]
-    [InlineData("sea", "\"firewood\":0", "\"firewood\":1")]
+    // Counts, scores, rank and opening stock, after tick 0 so that the saved terrain cannot refuse them first.
+    [InlineData("noted", "\"eligibleCount\":3", "\"eligibleCount\":2")]
+    [InlineData("noted", "\"occupied\":0", "\"occupied\":1")]
+    [InlineData("noted", "\"eligibleCount\":3", "\"eligibleCount\":4", "\"occupied\":0", "\"occupied\":-1")]
+    [InlineData("noted", "\"ground\":0,\"no-water\"", "\"no-water\"")]
+    [InlineData("noted", "\"foundingPpm\":744000", "\"foundingPpm\":744001")]
+    [InlineData("noted", "\"foundingPpm\":732000", "\"foundingPpm\":731999")]
+    [InlineData("noted", "\"geographyPpm\":680000", "\"geographyPpm\":680001")]
+    [InlineData("noted", "\"waterPpm\":1000000,\"woodDistanceCm\":20000", "\"waterPpm\":900000,\"woodDistanceCm\":20000")]
+    [InlineData("noted", "\"woodDistanceCm\":20000,\"woodPpm\":1000000", "\"woodDistanceCm\":20000,\"woodPpm\":999999")]
+    [InlineData("noted", "\"woodDistanceCm\":20000", "\"woodDistanceCm\":150000")]
+    [InlineData("noted", "\"foodPpm\":600000,\"foundingPpm\":732000,\"geographyPpm\":665000", "\"foodPpm\":800000,\"foundingPpm\":780000,\"geographyPpm\":725000")]
+    [InlineData("noted", "\"runnerUp\":{\"column\":1", "\"runnerUp\":{\"column\":0")]
+    [InlineData("noted", "\"runnerUp\":{\"column\":1", "\"runnerUp\":{\"column\":3")]
+    [InlineData("noted", "\"runnerUp\":" + MiddleCandidate, "\"runnerUp\":null")]
+    [InlineData("aged-lone", "\"runnerUp\":null", "\"runnerUp\":" + MiddleCandidate)]
+    [InlineData("aged-sea", "\"winner\":null", "\"winner\":" + MiddleCandidate)]
+    [InlineData("aged-sea", "\"eligibleCount\":0", "\"eligibleCount\":1", "\"water\":6", "\"water\":5")]
+    [InlineData("noted", "\"firewood\":288000", "\"firewood\":287999")]
+    [InlineData("noted", "\"firewood\":288000", "\"firewood\":-1")]
+    [InlineData("aged-sea", "\"firewood\":0", "\"firewood\":1")]
     // Links between people.
     [InlineData("noted", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":2", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":6")]
     [InlineData("noted", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":2", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":1")]
@@ -180,7 +180,7 @@ public class FoundingSaveTests
     [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":9223372036854775807")]
     // Values that only fail later, when a total or an age is worked out.
     [InlineData("noted", "\"clock\":5", "\"clock\":18446744073709551615")]
-    [InlineData("sea", "\"occupied\":0", "\"occupied\":1", "\"water\":6", "\"water\":5")]
+    [InlineData("aged-sea", "\"occupied\":0", "\"occupied\":1", "\"water\":6", "\"water\":5")]
     // Counters, and records that no founding explains.
     [InlineData("river", "\"person\":49", "\"person\":48")]
     [InlineData("river", "\"household\":13", "\"household\":12")]
@@ -315,6 +315,7 @@ public class FoundingSaveTests
         "river" => FoundingMaps.Founded(FoundingMaps.SmallRiver),
         "noted" => FoundingTests.WithNote(FoundingMaps.Founded(FoundingMaps.SmallRiver), 5),
         "lone" => FoundingMaps.Founded(FoundingMaps.OneSurvivor),
+        "aged-lone" => FoundingMaps.Founded(FoundingMaps.OneSurvivor, ticks: 5),
         "sea" => FoundingMaps.Founded(FoundingMaps.AllSea),
         "aged-sea" => FoundingMaps.Founded(FoundingMaps.AllSea, ticks: 5),
         "plain" => FoundingTests.WithNote(new WorldState(42, FoundingMaps.SmallRiver), 1),
