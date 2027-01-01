@@ -66,7 +66,119 @@ Use completed years plus `(37 × personId) mod 365` days at entry, so birthdays 
 | Firewood | 24,000 g | 288,000 g |
 | Tools | 1 whole tool | 12 tools |
 
-One adult-day is 1,000 milli-rations. At 600 g of grain per ration the group carries 1,440 adult-days of food equivalent, or 30 days if all 48 people consume adult portions. This is a comparison measure. The inventory counts the food once, as grain. Never credit separate ration stock or free seed grain. Starting fuel is a short reserve. No cash, logs, finished buildings, beds, standing crops, claims or paid jobs exist yet.
+These are the P2.4 accounts. For P2.2 use the [next version](#p22-catalogue-for-implementation). One adult-day is 1,000 milli-rations. At 600 g of grain per ration the group carries 1,440 adult-days of food equivalent, or 30 days if all 48 people consume adult portions. This is a comparison measure. The inventory counts the food once, as grain. Never credit separate ration stock or free seed grain. Starting fuel is a short reserve. No cash, logs, finished buildings, beds, standing crops, claims or paid jobs exist yet.
+
+## P2.2 catalogue for implementation
+
+This is the complete proposed replacement for version 2 when [subsistence](subsistence.md) lands. Keep the embedded file and its tests at v2 until the loader, records and fixtures change together. The v2 opening accounts above remain the P2.4 baseline. **All v3 balance values are playtest defaults.** The [two-year budget](subsistence.md#two-year-budget) explains the larger grain reserve.
+
+```json
+{
+  "crop": {
+    "closeMonth": 10,
+    "cutMonth": 7,
+    "cutSecondsPerM2": 72,
+    "maxAreaM2": 3000,
+    "maxRainCreditPercent": 110,
+    "maxSlopeExclusivePpm": 150000,
+    "minFertilityPpm": 400000,
+    "normalGramsPerM2": 120,
+    "seedGramsPerM2": 15,
+    "sowMonth": 4,
+    "sowSecondsPerM2": 90,
+    "tendMonth": 6,
+    "tendSecondsPerM2": 18,
+    "untendedPpm": 500000
+  },
+  "founders": {
+    "agesYears": [
+      [28, 30, 7, 2],
+      [32, 31, 10, 4],
+      [35, 37, 13, 6],
+      [26, 29, 5, 1],
+      [38, 36, 15, 9],
+      [31, 33, 8, 3],
+      [34, 35, 12, 7],
+      [29, 27, 6, 2],
+      [36, 40, 14, 8],
+      [30, 32, 9, 5],
+      [33, 34, 11, 4],
+      [27, 28, 6, 1]
+    ],
+    "stockPerHousehold": {
+      "firewood": 24000,
+      "fish": 0,
+      "foraged-food": 0,
+      "grain": 216000,
+      "tools": 1
+    }
+  },
+  "nutrition": {
+    "adultDailyMilliRations": 1000,
+    "fishGramsPerRation": 1500,
+    "forageGramsPerRation": 2400,
+    "freshMeals": 3,
+    "fuelGramsPerPerson": [3000, 1500, 1000, 2000],
+    "grainGramsPerRation": 600,
+    "grainLossPpmPerMonth": 10000,
+    "olderChildMilliRations": 700,
+    "olderChildUnderYears": 14,
+    "shortageDays": 3,
+    "smallChildMilliRations": 500,
+    "smallChildUnderYears": 5
+  },
+  "records": {
+    "days": 90,
+    "months": 24
+  },
+  "site": {
+    "woodFullCreditCm": 50000,
+    "woodReachCm": 200000,
+    "woodWeightPercent": 20
+  },
+  "version": 3,
+  "walking": {
+    "adultYears": 18,
+    "dailySeconds": 28800,
+    "endHour": 17,
+    "fordSeconds": 120,
+    "nightlyDecay": 2,
+    "pathDiscountPercent": 15,
+    "pathEndsBelow": 6,
+    "pathStartsAt": 12,
+    "startHour": 7,
+    "wearCap": 60
+  },
+  "weather": {
+    "maxRainPercent": 150,
+    "minRainPercent": 50,
+    "normalRainPercent": [25, 30, 15, 30],
+    "temperatureOffsetsDeciC": [-80, 0, 80, 0]
+  },
+  "wild": {
+    "fishGramsPerHour": 450,
+    "fishGramsPerSeason": 90000,
+    "forageGramsPerHour": [432, 528, 720, 720],
+    "forageGramsPerSeason": 48000,
+    "riverMeanLps": 100,
+    "woodCapacityGrams": 100000000,
+    "woodGramsPerHour": 5000,
+    "woodRegrowthGramsPerSeason": 750000
+  },
+  "work": {
+    "foodBufferDays": 7,
+    "freshBufferDays": 2,
+    "fuelBufferDays": 3,
+    "haulGramsPerHour": 40000,
+    "loadGrams": 20000,
+    "withoutToolPpm": 600000
+  }
+}
+```
+
+For this v3 object the canonical digest is `53767da4c8c56a016cf3333a1dbcfe81ac8c4613f30c93cf4732dfa1070ce851`. One household arrives with 216 kg of grain including up to 45 kg for seed. The camp arrives with 2,592 kg of grain, 288 kg of firewood, 12 tools and no fish or gathered food. This is 90 days at 48 adult portions, or 108 days at the opening age mix, before any sowing, spoilage or birthdays.
+
+Keep v2 validation for surviving keys. Reject any missing or extra key including the three obsolete survey controls. Use signed 64-bit grams, signed 32-bit other settings and checked wide products. All seasonal lists have four entries in winter, spring, summer, autumn order. Require positive rates, needs, durations, capacities and retention limits. Permit zero opening quantities, zero regrowth and zero loss. Temperature offsets can be signed. Require each grams-per-ration setting to divide 12,000, rising age cutoffs and portions, bounded ppm (0–1,000,000), ordered crop months within their specified seasons, rain shares totalling 100, and rain limits bracketing 100. Require the rain credit cap between 100 and the maximum. Require area 1–10,000 m², enough capacity to carry seed for one square metre, a fresh buffer no longer than shelf life and an adult ration of 1,000 milli-rations. Reject overflows in total opening stock, per-trip production, crop output or meal conversion. The one-row and zero-tool fixtures use their own matching catalogue digests.
 
 ## Later additions to the same catalogue
 
@@ -75,7 +187,7 @@ Add each section with its task, tests and definition version change. An absent f
 | Before | Agree and add | First check |
 | --- | --- | --- |
 | P2.4 | Walking seconds, crossing penalties, wear and decay, daily availability | A trip and work share the same 3,600 seconds per person per hour |
-| P2.2 | Child portions, fuel demand, sowing inputs, dated yield per area, fishing and gathering rates, timber capacity, regrowth and losses | Reconcile a tool-free household through its first harvest, including travel and failed work |
+| P2.2 | [Version 3 above](#p22-catalogue-for-implementation) and [subsistence](subsistence.md) | Reconcile a tool-free household through its first harvest, including travel and failed work |
 | P2.3 | Plot dimensions in cm, materials by unit, builder seconds, beds and storage per design | A delayed delivery delays completion without duplicating reserved materials |
 | P2.5 | Age bands, eligibility, gestation, health effects and mortality rates with time units | Reconcile people, family links and claims through a birth and death |
 
