@@ -15,6 +15,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Society.Tests", "tests\Society.Tests\Society.Tests.csproj", "{BECC1228-1A79-45C2-B49E-2B057041F004}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Society.ReplayProbe", "tests\Society.ReplayProbe\Society.ReplayProbe.csproj", "{5C0E7A53-6B0B-4B53-9D0E-3C9F4B1D7A26}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -37,6 +39,10 @@ Global
 		{BECC1228-1A79-45C2-B49E-2B057041F004}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{BECC1228-1A79-45C2-B49E-2B057041F004}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{BECC1228-1A79-45C2-B49E-2B057041F004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5C0E7A53-6B0B-4B53-9D0E-3C9F4B1D7A26}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5C0E7A53-6B0B-4B53-9D0E-3C9F4B1D7A26}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5C0E7A53-6B0B-4B53-9D0E-3C9F4B1D7A26}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5C0E7A53-6B0B-4B53-9D0E-3C9F4B1D7A26}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -46,5 +52,6 @@ Global
 		{F75BC168-464B-43C2-9FE6-D0921B417607} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{95E4B504-62DB-4709-8A6D-C92EEA91E8DF} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{BECC1228-1A79-45C2-B49E-2B057041F004} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{5C0E7A53-6B0B-4B53-9D0E-3C9F4B1D7A26} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

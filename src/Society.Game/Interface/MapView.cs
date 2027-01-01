@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -7,12 +8,13 @@ namespace Society.Game;
 
 /// <summary>
 /// The map, time controls and cell inspector. Reads the committed view and sends only pause and step
-/// commands. The main scene supplies the host and advances it.
+/// commands. The main scene supplies the host, advances it, and answers requests to save or load.
 /// </summary>
 public partial class MapView : CanvasLayer
 {
     private const float KeyPanPixelsPerSecond = 600;
     private const double KeyZoom = 1.25;
+    private const double NoticeSeconds = 6;
 
     // Fits the longest river rows, so that selecting a river cell never resizes the map.
     private const float SidePanelWidth = 300;
@@ -27,6 +29,16 @@ public partial class MapView : CanvasLayer
     private Label _names = null!;
     private Label _values = null!;
     private VBoxContainer _legend = null!;
+    private Control _notice = null!;
+    private Label _noticeText = null!;
+    private Button _loadBackup = null!;
+    private double _noticeLeft;
+
+    public event Action? SaveRequested;
+
+    public event Action? LoadRequested;
+
+    public event Action? BackupRequested;
 
     public MapCanvas Canvas { get; private set; } = null!;
 
@@ -41,7 +53,14 @@ public partial class MapView : CanvasLayer
         _names = GetNode<Label>("%Names");
         _values = GetNode<Label>("%Values");
         _legend = GetNode<VBoxContainer>("%Legend");
+        _notice = GetNode<Control>("%Notice");
+        _noticeText = GetNode<Label>("%NoticeText");
+        _loadBackup = GetNode<Button>("%LoadBackup");
         FitSidePanel();
+        GetNode<Button>("%Save").Pressed += () => SaveRequested?.Invoke();
+        GetNode<Button>("%Load").Pressed += () => LoadRequested?.Invoke();
+        GetNode<Button>("%Dismiss").Pressed += _notice.Hide;
+        _loadBackup.Pressed += () => BackupRequested?.Invoke();
         _pause.Pressed += TogglePause;
         _step.Pressed += Step;
     }
@@ -56,12 +75,34 @@ public partial class MapView : CanvasLayer
         ShowState();
     }
 
+    /// <summary>Shows a message over the map for a few seconds.</summary>
+    public void ShowNotice(string text) => ShowMessage(text, NoticeSeconds, null);
+
+    /// <summary>Shows a message until it is closed, with a button for the backup if there is one.</summary>
+    public void ShowFailure(string text, ulong? backupTick = null) =>
+        ShowMessage(text, double.PositiveInfinity, backupTick);
+
+    private void ShowMessage(string text, double seconds, ulong? backupTick)
+    {
+        _noticeText.Text = text;
+        _noticeLeft = seconds;
+        _loadBackup.Visible = backupTick is not null;
+        _loadBackup.Text = $"Load backup from tick {backupTick}";
+        _notice.Show();
+    }
+
     // The parent advances the host first, so this frame shows the tick it just committed.
     public override void _Process(double delta)
     {
         if (_host is null)
         {
             return;
+        }
+
+        _noticeLeft -= delta;
+        if (_noticeLeft <= 0)
+        {
+            _notice.Hide();
         }
 
         if (_host.IsPaused)
@@ -101,6 +142,12 @@ public partial class MapView : CanvasLayer
                 break;
             case Key.Period:
                 Step();
+                break;
+            case Key.F5 when !key.Echo:
+                SaveRequested?.Invoke();
+                break;
+            case Key.F9 when !key.Echo:
+                LoadRequested?.Invoke();
                 break;
             case Key.Equal or Key.Plus or Key.KpAdd:
                 Canvas.ZoomAt(Canvas.Size / 2, KeyZoom);

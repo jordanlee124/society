@@ -8,7 +8,7 @@ public sealed record StateDigests(
 public static class CanonicalState
 {
     /// <summary>Digest of the empty object, used until versioned definitions exist.</summary>
-    private static readonly string EmptyContentDigest = CanonicalWriter.Digest("{}"u8);
+    public static string ContentDigest { get; } = CanonicalWriter.Digest("{}"u8);
 
     public static byte[] Encode(WorldState world) => EncodeRoot(EncodeSubsystems(world));
 
@@ -48,7 +48,7 @@ public static class CanonicalState
         var writer = new CanonicalWriter().BeginObject()
             .Key("clock").Number(world.Tick)
             .Key("commandCursor").Number(world.CommandCursor)
-            .Key("contentDigest").Text(EmptyContentDigest)
+            .Key("contentDigest").Text(ContentDigest)
             .Key("heightCells").Number(world.Terrain.HeightCells)
             .Key("nextIds").BeginObject();
         foreach (var (type, next) in world.NextIds)

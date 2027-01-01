@@ -16,7 +16,7 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
 
 - [x] **P1.2a — Authoritative rules and runner** (after P1.1)
   - Implement the [simulation contract](../simulation-contract.md), recording handlers for future systems and an initial canonical fixture. The coordinator owns shared types and the headless runner. Accept seed, dimensions and tick count. Emit the checkpoint tick and per-subsystem and root hashes.
-  - **Verify** — Check the three published draw vectors, unrelated calls, insertion order, bounds, zero ticks, midnight, tick 8,760 and tick 61,320. Compare two fresh processes. Record platform coverage. Checked so far on Linux x64 with SDK 10.0.116 and runtime 10.0.16. Windows x64 is untested.
+  - **Verify** — Check the three published draw vectors, unrelated calls, insertion order, bounds, zero ticks, midnight, tick 8,760 and tick 61,320. Compare two fresh processes. Record platform coverage. Checked so far on Linux x64 with SDK 10.0.116 and runtime 10.0.16. [GitHub Actions](../../.github/workflows/checks.yml) has since matched Linux x64 and Windows x64 byte for byte on the same versions.
 
 - [x] **P1.2b — Host and view contract** (after P1.2a)
   - Publish the [read-only C# view and 2 × 2 fixture](../view-contract.md). Wire pause and step semantics into a host adapter. Enable headless cell queries. Leave rendering to P1.5.
@@ -34,10 +34,15 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
   - Follow the [presentation defaults](../view-contract.md). Use the fixture to draw a terrain view with pan, zoom, pause, stepping and cell selection. Draw the fixture river through the same segment API used for generated rivers.
   - **Verify** — Check corner selection, cursor alignment and paused state. Compare fixture values with headless output and inspect rendered captures.
 
-- [ ] **P1.6 — Persistence and replay** (after P1.4, P1.5)
+- [x] **P1.6 — Persistence and replay** (after P1.4, P1.5)
   - Connect the generated terrain to the map and compare with headless values. Save a versioned WorldSave at a tick boundary. Restore world, settings, clock, ID counters, seed and pending decisions in both hosts. Handle invalid files.
-  - **Verify** — Resume at a nonzero tick and compare the continued run with an uninterrupted one. Run the [fresh-process, interruption and performance checks](../testing.md). Inspect generated terrain in a rendered window and compare one river outlet with its headless coordinates.
+  - **Verify** — Resume at a nonzero tick and compare the continued run with an uninterrupted one. Run the [fresh-process, interruption and performance checks](../testing.md). Inspect generated terrain in a rendered window and compare one river outlet with its headless coordinates. Checked on Linux x64 and Windows x64 with SDK 10.0.116 and runtime 10.0.16: each system's tests pass, both replay to the same bytes, and each continues the other's saves. Godot 4.8 is checked on Linux x64 only.
+  - **Measured** — Seed 42 at 512 × 512, Release, runtime 10.0.16, Ubuntu 24.04, 4 virtual CPUs of an Intel Xeon at 2.10 GHz, 15 GiB RAM, ext4 on a virtual disk. Five samples after one warm-up, as median and worst: generation 1.81 s and 1.84 s, save over an existing slot with a backup 0.68 s and 0.73 s, load 0.16 s and 0.16 s. Peak resident memory was 545 MiB for all of them in one process. The file is 2.2 MB for 8.2 MB of state. 8,760 ticks take under 3 ms, but no system runs yet.
 
 ## Phase demonstration
 
 Generate, inspect, save, reload and revisit the same river on a recorded seed. Demonstrate identical data in both hosts.
+
+**Status** — Complete on 1 January 2027. Seed 42 was generated and saved by the runner, reopened in the game window, and the river outlet at cell 129,55 matched the runner's query before and after the game saved it. Both hosts reported the same state digest.
+
+**Outstanding** — Windows graphical testing. Windows x64 passes the automated tests and the replay and save comparison, but the Godot window, map drawing and Save and Load controls have only run on Linux x64. Run `MapCheck`, `RiverCheck` and `SaveCheck` from the [README](../../README.md) on a Windows machine with a display.

@@ -65,6 +65,9 @@ public sealed class WorldHost : IWorldHost
     /// <summary>Digests of the latest committed tick, for comparing hosts.</summary>
     public StateDigests Digest() => CanonicalState.Digest(_simulation.World);
 
+    /// <summary>Saves the latest committed tick. Pacing and the published view stay as they are.</summary>
+    public void Save(SaveSlot slot) => slot.Write(_simulation.World);
+
     private void StepAndPublish()
     {
         _simulation.Step();

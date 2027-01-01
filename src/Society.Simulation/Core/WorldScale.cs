@@ -5,6 +5,9 @@ public static class WorldScale
 {
     public const long CmPerCell = 10_000;
 
+    /// <summary>Side of the regional map that a new game and the runner generate.</summary>
+    public const int RegionCellsPerSide = 512;
+
     /// <summary>Guard against accidental allocations. The regional map is 512 cells per side.</summary>
     public const int MaxCellsPerSide = 4_096;
 
