@@ -161,6 +161,18 @@ internal static class SettlementReader
         }
     }
 
+    /// <summary>
+    /// Requires a founding just made to agree with the land it was made on, by surveying the saved terrain again. Only
+    /// for tick 0: land can change later, and then the evidence stands as history.
+    /// </summary>
+    public static void CheckEvidence(FoundingFacts facts, TerrainMap terrain, ulong seed)
+    {
+        FoundingSurvey survey = FoundingSurvey.Of(seed, terrain, Catalogue.Current.Site);
+        Require(facts.Winner == survey.Winner && facts.RunnerUp == survey.RunnerUp
+            && facts.EligibleCount == survey.EligibleCount && facts.Rejected.SequenceEqual(survey.Rejected),
+            "the founding evidence does not match the saved terrain");
+    }
+
     private static void CheckSurvey(FoundingFacts facts, SiteRules rules, ulong seed, int width, int height)
     {
         Require(facts.EligibleCount >= 0

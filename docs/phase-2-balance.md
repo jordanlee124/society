@@ -40,7 +40,7 @@ For this exact example, the [canonical JSON](simulation-contract.md) digest is `
 
 Each row is one four-person household in ID order. Columns are mother, father, older child, younger child. Children are daughter then son in odd-numbered households and son then daughter in even ones. Parents form a pair, have no recorded ancestors and are unrelated across households. Each child references both parents. All are alive at full health, with no assigned occupation or skill bonus. This fixed roster makes comparisons across terrain seeds meaningful.
 
-Use completed years plus `(37 × personId) mod 365` days at entry, so birthdays do not all fall on 1 January. Require at least one row, adult ages 18–80, children 0–15 in descending age order, and each parent at least 16 full years older than each child after offsets. Require version 1, positive nutrition values, `0 ≤ woodFullCreditCm < woodReachCm`, a weight from 0 to 100 and nonnegative stock. Use checked integer totals. Zero tools is a valid test variant.
+Use completed years plus `(37 × personId) mod 365` days at entry, so birthdays do not all fall on 1 January. Require at least one row, adult ages 18–80, children 0–15 in strictly descending age order, and each parent at least 16 full years older than each child after offsets. Require version 1, positive nutrition values, `0 ≤ woodFullCreditCm < woodReachCm`, a weight from 0 to 100 and nonnegative stock. Use checked integer totals. Zero tools is a valid test variant.
 
 ## Opening accounts
 

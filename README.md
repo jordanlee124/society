@@ -2,12 +2,12 @@
 
 Watch a riverside hamlet grow into a trading capital, then follow a loaf of bread through its fields, mills, markets and kitchens. Society is a planned, observer-led civilisation simulator. Its central question is **why did this place grow, change or disappear?**
 
-**Project stage** · Phase 1 is complete. The [phase brief](docs/phases/01-world.md) records what works and how it was checked. Running the game window on Windows is still to be tested.
+**Project stage** · Phase 1 and P2.1, the founding of the first camp, are complete. The phase briefs for [Phase 1](docs/phases/01-world.md) and [Phase 2](docs/phases/02-settlements.md) record what works and how it was checked. Running the game window on Windows is still to be tested.
 
 ## Start here
 
 1. Read the [vision](docs/vision.md) and the [first playable release](docs/v0.1.md).
-2. Pick a task from the [roadmap](docs/roadmap.md). Next is [P2.1 — founders and site selection](docs/phases/02-settlements.md). Read the [founding rules](docs/founding.md) and [balance values](docs/phase-2-balance.md) together.
+2. Pick a task from the [roadmap](docs/roadmap.md). Next is [P2.4 — walking, paths and the first visible camp](docs/phases/02-settlements.md). It builds on the [founding rules](docs/founding.md) and [balance values](docs/phase-2-balance.md).
 3. Check the [architecture](docs/architecture.md), [verification plan](docs/testing.md) and [collaboration guide](docs/workflow.md).
 
 The proposed [simulation rules](docs/simulation-contract.md) and [view contract](docs/view-contract.md) define the choices to review before parallel implementation.

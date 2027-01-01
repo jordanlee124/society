@@ -11,6 +11,8 @@ public class FoundingSaveTests
 {
     private const string MiddleCandidate = "{\"column\":1,\"floodRiskPpm\":0,\"foodPpm\":600000,\"foundingPpm\":732000,"
         + "\"geographyPpm\":665000,\"groundPpm\":1000000,\"row\":0,\"tradePpm\":0,\"waterPpm\":950000,\"woodDistanceCm\":10000,\"woodPpm\":1000000}";
+    private const string Grass = "[100,120,800,600000,\"grass\"]";
+    private const string FirstCell = "\"cells\":[" + Grass + ",";
     private const string EndOfEvents = "]},\"settlements\":{";
     private const string NoRecords = "{\"households\":[],\"people\":[],\"settlements\":[]}";
     private const string OneSettlement = "{\"households\":[],\"people\":[],\"settlements\":[{\"column\":0,\"foundedTick\":0,\"id\":1,\"row\":0}]}";
@@ -191,6 +193,43 @@ public class FoundingSaveTests
     [InlineData("plain", "\"households\":[],", "")]
     public void OneBrokenRuleIsRefused(string world, params string[] edits) => Refused(Edited(world, edits));
 
+    // Every row leaves the event, records and checksum consistent with each other, so only the land can contradict them.
+    // The same edit is accepted at tick 5, because land and its evidence may part once time has passed.
+    [Theory]
+    // The camp is on open sea, on a lake, on rock, or the runner-up is on rock.
+    [InlineData(FirstCell, "\"cells\":[[0,120,800,0,\"sea\"],")]
+    [InlineData(FirstCell, "\"cells\":[[100,120,800,600000,\"lake\"],")]
+    [InlineData(FirstCell, "\"cells\":[[100,120,800,600000,\"rock\"],")]
+    [InlineData(FirstCell + Grass, FirstCell + "[100,120,800,600000,\"rock\"]")]
+    // The forest is gone, or nearer than recorded.
+    [InlineData("\"forest\"", "\"grass\"")]
+    [InlineData(FirstCell + Grass, FirstCell + "[100,120,800,600000,\"forest\"]")]
+    // A recorded distance is wrong, for the winner and then the runner-up. Both still earn full wood credit.
+    [InlineData("\"woodDistanceCm\":20000", "\"woodDistanceCm\":30000")]
+    [InlineData("\"woodDistanceCm\":10000", "\"woodDistanceCm\":0")]
+    // The river is too weak to last the dry season, and the soil is poorer than recorded.
+    [InlineData(",50,5]]", ",50,4]]")]
+    [InlineData(FirstCell, "\"cells\":[[100,120,800,500000,\"grass\"],")]
+    // The totals cover the map but miscount why cells were refused.
+    [InlineData("\"eligibleCount\":3", "\"eligibleCount\":2", "\"no-wood\":0", "\"no-wood\":1")]
+    public void EvidenceMustMatchTheLandAtTickZero(params string[] edits)
+    {
+        RefusedForItsLand(Edited("river", edits));
+
+        WorldState later = SaveFiles.Load(Edited("noted", edits));
+        Assert.Equal((0, 0), (later.Settlements.Single().Column, later.Settlements.Single().Row));
+    }
+
+    [Fact]
+    public void RecordedFailureMustMatchTheLandAtTickZero()
+    {
+        TerrainMap treeless = FoundingMaps.Row(50, 5, FoundingMaps.Grass, FoundingMaps.Rock, FoundingMaps.Rock);
+        string[] plantTrees = ["\"rock\"]]", "\"forest\"]]"];
+
+        RefusedForItsLand(Edited(FoundingMaps.Text(FoundingMaps.Founded(treeless)), plantTrees));
+        Assert.Empty(SaveFiles.Load(Edited(FoundingMaps.Text(FoundingMaps.Founded(treeless, ticks: 1)), plantTrees)).People);
+    }
+
     [Fact]
     public void OnlyOneEventStartsAWorld()
     {
@@ -303,6 +342,13 @@ public class FoundingSaveTests
     {
         int start = text.IndexOf("\"events\":[", StringComparison.Ordinal) + "\"events\":[".Length;
         return text[start..text.IndexOf(EndOfEvents, StringComparison.Ordinal)];
+    }
+
+    private static void RefusedForItsLand(byte[] file)
+    {
+        var error = Assert.Throws<SaveException>(() => SaveFiles.Load(file));
+        Assert.Equal(SaveErrors.InvalidState, error.Code);
+        Assert.Contains("saved terrain", error.Message);
     }
 
     private static void Refused(byte[] file)

@@ -191,6 +191,13 @@ internal static class WorldStateReader
         reader.Section("terrain");
         reader.Key("terrain");
         TerrainMap terrain = ReadTerrain(ref reader, width, height, payloadBytes);
+        if (clock == 0 && founding is not null)
+        {
+            reader.Section("history.events");
+            SettlementReader.CheckEvidence(founding.Facts!, terrain, seed);
+            reader.Section("terrain");
+        }
+
         reader.EndObject();
         reader.End();
         return WorldState.Restore(seed, settings, terrain, clock, cursor, nextIds, commands, work, events,
