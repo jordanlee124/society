@@ -7,7 +7,7 @@ Watch a riverside hamlet grow into a trading capital, then follow a loaf of brea
 ## Start here
 
 1. Read the [vision](docs/vision.md) and the [first playable release](docs/v0.1.md).
-2. Pick a task from the [roadmap](docs/roadmap.md). Begin with [P1.1 — project skeleton](docs/phases/01-world.md).
+2. Pick a task from the [roadmap](docs/roadmap.md). Next is [P2.1 — founders and site selection](docs/phases/02-settlements.md). Read the [founding rules](docs/founding.md) and [balance values](docs/phase-2-balance.md) together.
 3. Check the [architecture](docs/architecture.md), [verification plan](docs/testing.md) and [collaboration guide](docs/workflow.md).
 
 The proposed [simulation rules](docs/simulation-contract.md) and [view contract](docs/view-contract.md) define the choices to review before parallel implementation.

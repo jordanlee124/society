@@ -6,7 +6,9 @@ Record meaningful transitions as they happen. Build readable stories from eviden
 
 ## Event record
 
-Use a stable event ID, world or timeline ID, committed tick, kind, location, actor IDs, names at the time, measured changes, reason codes and optional links to earlier causes. Store facts separately from the text used to explain them. Preserve references to dead people, renamed towns and dissolved states.
+P2.1 uses the [founding event contract](../founding.md#founding-evidence). Events belong to the loaded world history. A separate timeline ID and historical names arrive when timelines and naming exist.
+
+The long-term record uses a stable event ID, world or timeline ID, committed tick, kind, location, actor IDs, names at the time, measured changes, reason codes and optional links to earlier causes. Store facts separately from the text used to explain them. Preserve references to dead people, renamed towns and dissolved states.
 
 Start with founding, construction, first harvests, severe shortages, migration and abandonment. Add trade openings, discoveries, leadership, treaties, wars, peace, disasters and major population milestones as their systems appear. Aggregate repeated routine transactions into summaries while retaining enough evidence to inspect a price or stock change.
 

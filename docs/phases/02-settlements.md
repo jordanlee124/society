@@ -2,37 +2,51 @@
 
 [Roadmap](../roadmap.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · [Workflow](../workflow.md)
 
-Requires phase 1. P2.4 comes before P2.3 to support physical deliveries. Every task owns its save fields and replay check. Begin with one settlement and household subsistence. Paid work and regional trade come later.
+Requires Phase 1. Keep task IDs stable. Implement in the order below. Every task owns its save fields, validation, inspection and fresh-process replay check. Start with one camp and household subsistence. Paid work and regional trade come later.
 
 ## Relevant specifications
 
-[People, households and migration](../systems/population.md) · [Organic towns and building placement](../systems/settlements.md) · [Paths, roads and crossings](../systems/roads.md) · [Environmental change](../systems/environment.md) · [Goods and production chains](../systems/production.md) · [History and the passage of time](../systems/history.md)
+[Founding rules](../founding.md) · [Balance and roster](../phase-2-balance.md) · [People](../systems/population.md) · [Towns](../systems/settlements.md) · [Paths](../systems/roads.md) · [Environment](../systems/environment.md) · [Production](../systems/production.md) · [History](../systems/history.md)
 
 ## Tasks
 
 - [ ] **P2.1 — Founders and site selection** (after P1.6)
-  - Create households with initial people and supplies. Choose legal sites using a scored breakdown. Emit a founding record.
-  - **Verify** — Reproduce a viable river start and an all-water rejection. Sum founders and stock.
+  - Implement the [founding scenario](../founding.md), its versioned catalogue, household stocks, typed family links, scored selection and tick-zero history. Include the runner query and both hosts' save and load paths.
+  - **Verify** — Run the [founding checks](../testing.md#p21-founding-checks), including failure, replay and conservation. Confirm the settlement and history records agree.
 
-- [ ] **P2.2 — Food, fuel and seasons** (after P2.1)
-  - Implement manual gathering, fishing, planting, harvesting, logging, reserves, meals and seasonal variation. Add basic inventories and work allocation.
-  - **Verify** — Compare normal and dry seasons. Ensure stocks never go negative and a tool-free start can eat.
+- [ ] **P2.4 — Walking, paths and first visible camp** (after P2.1)
+  - Settle movement costs, crossing geometry, daily availability and wear before implementation. Connect camp to actual resource sites. Track movement, wear and [within-hour routes](../view-contract.md). Schedule a reproducible outward and return trip in a test scenario. Leave goods untouched until P2.2.
+  - **Verify** — Compare used and unused paths, blocked access and a resumed journey. Demonstrate the [camp and walkers](../view-contract.md#p24-first-camp) in a rendered window before integrating subsistence.
 
-- [ ] **P2.4 — Walking and paths** (after P2.1)
-  - Connect founding camps and resource sites over passable land. Track movement, wear and [within-hour routes](../view-contract.md).
-  - **Verify** — Repeat trips, compare a used and unused path, and check unreachable destinations.
+- [ ] **P2.2 — Food, fuel and seasons** (after P2.4)
+  - Extend household stock. Implement gathering, fishing, planting, harvests, logging, reserves, meals and seasonal variation. Deduct actual travel and waiting before crediting work. Define the [relevant values](../phase-2-balance.md) first.
+  - **Verify** — Compare normal and dry seasons. Ensure stocks never go negative and a tool-free start can eat. Moving an otherwise identical worksite farther away must reduce available work time.
 
-- [ ] **P2.3 — Plots and construction** (after P2.2, P2.4)
-  - Use traffic in siting, connect new homes to routes and evaluate shelter and storage demand. Reserve legal plots and inputs, deliver materials and advance builder hours.
-  - **Verify** — Compete for one site and delay a timber delivery. Verify beds appear only on completion.
+- [ ] **P2.3 — Plots and construction** (after P2.2 and P2.4)
+  - Use traffic in siting, connect homes to routes and evaluate shelter and storage demand. Reserve legal plots and inputs, deliver materials and advance builder hours. Draw construction progress and completed buildings as they appear.
+  - **Verify** — Compete for one site and delay a timber delivery. Verify beds appear only on completion. Compare rendered footprints with saved reservations.
 
-- [ ] **P2.5 — Demography and household needs** (after P2.2, P2.3)
-  - Model ageing, dependants, births, household formation, health and death. Persist kinship and resource claims.
+- [ ] **P2.5 — Demography and household needs** (after P2.2 and P2.3)
+  - Extend existing family records with births, household formation, health changes and death. Persist kinship and resource claims.
   - **Verify** — Reconcile births and deaths. Test a death during construction and sustained hunger.
 
-- [ ] **P2.6 — Village inspection and continuity** (after P2.4, P2.5)
-  - Render growing buildings, paths and walking residents. Connect household and town inspectors, event history and the [early 10,000-person benchmark](../testing.md).
+- [ ] **P2.6 — Village inspection and continuity** (after P2.5)
+  - Connect household and town inspectors, event histories and the [early 10,000-person benchmark](../testing.md). Review the whole growing village in motion.
   - **Verify** — Follow a missed meal to its cause. Resume an unfinished house and compare completion dates. Inspect a walk around a corner and record throughput and peak memory.
+
+## Parallel work on P2.1
+
+The coordinator first publishes the record types, immutable view shape, factory signature, catalogue path and a small expected result. Agree on file ownership before simultaneous edits. The coordinator integrates the combined work and hands the diff and results to review.
+
+| Owner | Scope |
+| --- | --- |
+| Coordinator | Shared Core types, ID allocation, tick-zero entry point, canonical writer and reader, versions, project files, host wiring, headless CLI and CI |
+| `society-simulation` | Founding and ranking under `Settlements/`, roster and household creation under `Population/` and `Households/`, catalogue validation and `data/phase2.json` |
+| `society-tests` | Independent fixtures, refusal cases, conservation and continuation tests under `tests/Society.Tests/` |
+| `society-client` | After the view is agreed, Godot scenario feedback and checks. At P2.4 add camp, walkers and selection. Leave the main scene and project settings with the coordinator |
+| `society-review` | Read the complete diff and supplied test results. Check the two start outcomes, record ordering, ownership and replay |
+
+The [balance checklist](../phase-2-balance.md#later-additions-to-the-same-catalogue) identifies decisions due before each later task. Resolve those in their own briefs. Keep all boxes open until implementation passes its checks.
 
 ## Phase demonstration
 

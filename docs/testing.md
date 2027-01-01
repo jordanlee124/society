@@ -50,6 +50,30 @@ Before P1.6 compare uninterrupted runs and in-memory checkpoints. From P1.6 each
 
 For P1.6 run the [save and replay acceptance checks](save-contract.md). Exercise both the normal runner and the separate test executable with changing state. Compare an uninterrupted run to a writer that exits at tick 23 and a new reader that continues to tick 168. Include mismatch, corruption and interrupted-write tests.
 
+## P2.1 founding checks
+
+Use the [founding contract](founding.md) and [starter catalogue](phase-2-balance.md). The following are acceptance examples for future implementation.
+
+1. **Small river fixture.** Make a 3 × 1 map, grass, grass, forest from west to east. Each cell has elevation 100 cm, temperature 120 tenths °C, rain 800 mm, fertility 600,000 ppm. Add a permanent river from (5000,5000) to (0,5000) cm at 50 L/s mean and 5 L/s dry. Expect geography scores 680,000, 665,000 and 650,000. The founding scores are 744,000, 732,000 and 720,000. Camp at (5000,5000) cm. Reserve the first cell in a separate selection test and the middle wins.
+2. **People and stock.** Person 3 has mother 1, father 2, household 1 and no partner. At tick 0 her age is 7 years and 111 days. Check all 48 unique people, 12 households, one settlement and one event. Next IDs are 49, 13, 2 and 2 respectively. Sum holdings against the opening accounts. Verify stock has a single owner. Historical totals must never count as goods.
+3. **Failure and ties.** All sea gives only water rejections, no inhabitants, no stock and one failure event. Repeat with seasonal water alone, an isolated forest behind a lake and a forest exactly 20 steps away on flat ground. Test 19 steps separately. Reverse traversal on an exact tie and compare winner, runner-up and event bytes. Test one survivor with no runner-up.
+4. **Save immediately.** On both success and failure, compare tick 0 before and after a fresh-process load. Advance to 168 and compare with an uninterrupted control. Repeat with a save at 23. Verify there is still exactly one founding outcome. Also load a plain terrain world and the existing probe without adding founders. Reject a second tick-zero event, an unrelated event at zero, bad parent links, negative stock and a changed catalogue. Check the live world is unchanged.
+5. **Cross-platform.** Extend the existing Linux and Windows comparison with a founders start. Compare the settlement subsystem and root, then continue the other platform's save. Confirm the game and runner agree on the same camp, tick and family records.
+
+### Reference survey
+
+These estimates use the merged `SiteMap` at `b890234`, a separate calculation of the proposed score and the default 512 × 512 coastal region. Coordinates are zero-based. Confirm these values independently when implementing P2.1. They are diagnostics, never inputs to generation.
+
+| Seed | Geography winner, column and row | Forest distance there | Camp, column and row | Forest distance at camp | Founding ppm |
+| --- | --- | ---: | --- | ---: | ---: |
+| 0 | 244, 219 | 200 m | 244, 219 | 200 m | 952,512 |
+| 7 | 192, 55 | 200 m | 192, 55 | 200 m | 856,621 |
+| 16 | 321, 124 | 4,800 m | 198, 479 | 200 m | 842,192 |
+| 42 | 263, 259 | 0 m | 263, 259 | 0 m | 878,012 |
+| 8760 | 40, 416 | 2,200 m | 148, 351 | 500 m | 884,948 |
+
+For the comparison column, maximise the existing suitable geography total in row order, keeping the first equal score. Distances use the four-direction walk estimate. On these five maps, rewarding each step closer to wood put four camps in forest. Full credit inside 500 m put one in forest and four on grass.
+
 ## Performance checkpoints
 
 Provisional budgets are hypotheses. Record Release configuration, versions, CPU, RAM, OS, storage and settings. On the same machine warm up once and report five samples, median time, worst time and peak process resident memory. Separate generation, stepping, save and loading. Measure headless throughput without rendering or per-tick diagnostics.

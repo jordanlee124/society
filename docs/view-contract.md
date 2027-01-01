@@ -73,6 +73,12 @@ Fit the world at minimum zoom. At maximum zoom allow 800 logical pixels per 100 
 
 Test coordinate transforms, edge clicks, pause and view immutability automatically. Capture the fixture in P1.5 and a recorded generated seed in P1.6 from a rendered Godot window at fit and close zoom. Check that the fixture line joins grass to lake across the top row. Inspect colour orientation, labels, selection, resize behaviour and alignment against the headless query. Record version, resolution and tick. A headless logic pass alone cannot verify the picture.
 
+## P2.4 first camp
+
+Use the [founding records](founding.md) to place a temporary camp marker at its actual cell centre. At fit zoom show the camp and resident count. At local zoom show walkers and their selected route. Group overlapping stationary residents with a count. Keep selection by stable ID, including after arrival. A camp uses building pick priority. On failure show the recorded reason and no marker. On load discard old markers and paths even if both terrain revisions are zero.
+
+Capture the real Godot window at fit and local zoom for a new camp, a person midway through a walk with a bend, and the resumed trip. Compare IDs, endpoint and arrival tick to the runner. A loaded view starts paused at the saved position. No invented walk plays on load.
+
 ## P2.4 and P4.2 motion
 
 Expose a read-only per-entity polyline for the elapsed hour with stable ID, centimetre waypoints and strictly increasing second offsets from 0 to 3,600. Include corner times, early stops and waits. Represent stationary periods by repeated positions. Sample the polyline at the presentation fraction of the latest interval. At 1× this compresses an hour into a second. Only animate the latest completed interval when several ticks finish in one frame. Offer a slower inspection replay of the recorded path for short walks. A paused step snaps to the authoritative endpoint. Never infer a straight line through a bend or extrapolate beyond the last tick.

@@ -6,16 +6,9 @@ The street plan should retain a record of earlier decisions. Farms spread over g
 
 ## Founding a settlement
 
-Generate candidates within reach of the founding group. Reject open water, unsafe slopes, occupied land and sites without a viable water supply. Score remaining candidates with normalised features and a visible breakdown of weights.
+Use the [P2.1 founding rule](../founding.md#one-decision-rule) for the first group. The [geography score](world.md) supplies its base. Founders also need accessible wood. Keep the actual winner, nearest competitor, component scores and rejection counts in history.
 
-```text
-benefits = water reliability + food potential + nearby resources
-         + trade access + defensibility + buildable space
-costs    = flood exposure + journey cost + nearby threats
-site score = weighted benefits − weighted costs
-```
-
-Group priorities may differ. Break equal scores deterministically. If there is no legal site, record the failure and let the group reconsider its route or remain where it is.
+Later groups can add travel from their current position, other resources, defence and threats once those inputs exist. A failed expedition can stay or reconsider its route. Version any change to the decision rule and record the new factors.
 
 ## Growing from need
 
