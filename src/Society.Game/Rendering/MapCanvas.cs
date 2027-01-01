@@ -585,7 +585,7 @@ public partial class MapCanvas : Control
 
             DrawIcon(_camps, MapIcons.Camp, rect);
             string text = $"Camp, {camp.Residents} {(camp.Residents == 1 ? "person" : "people")}";
-            float y = Camera.IsLocal ? rect.GetCenter().Y + ResidentsBelow + LabelFontSize + 4
+            float y = Camera.IsLocal ? rect.GetCenter().Y + ResidentsBelow + LabelFontSize + 10
                 : rect.Position.Y > 1.5f * LabelFontSize ? rect.Position.Y - 5 : rect.End.Y + LabelFontSize;
             DrawText(_camps, text, new Vector2(rect.GetCenter().X, y));
         }
@@ -624,7 +624,7 @@ public partial class MapCanvas : Control
             {
                 // Below the camp's own label, if they are in camp.
                 int line = figure.CampId is null ? 1 : 2;
-                DrawText(_people, $"Person {SelectedPerson}", new Vector2(rect.GetCenter().X, rect.End.Y + line * (LabelFontSize + 4)));
+                DrawText(_people, $"Person {SelectedPerson}", new Vector2(rect.GetCenter().X, rect.End.Y + line * (LabelFontSize + 6)));
             }
         }
     }
