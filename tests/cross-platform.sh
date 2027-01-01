@@ -41,6 +41,7 @@ case "${1:-} $#" in
     for world in "${worlds[@]}"; do
         name=region-${world/ /-}
         same "$own/$name/tick-168.json" "$other/$name/tick-168.json" "$name at tick 168"
+        runner --load "$other/$name.society" | grep -q "^tick=23 " || { echo "$name.society is not at tick 23" >&2; exit 1; }
         runner --load "$other/$name.society" --ticks 168 --dump "$own/resumed/$name" > /dev/null
         same "$own/$name/tick-168.json" "$own/resumed/$name/tick-168.json" "$name, continued from the other save"
     done

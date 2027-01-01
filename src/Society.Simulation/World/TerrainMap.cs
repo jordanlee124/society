@@ -232,6 +232,11 @@ public sealed class TerrainMap
         RequireRange("annual rain in mm", cell.AnnualRainMm, 0, MaxAnnualRainMm);
         RequireRange("fertility in ppm", cell.FertilityPpm, 0, MaxFertilityPpm);
 
+        if (cell.BiomeKey == Biomes.Sea && cell.ElevationCm > 0)
+        {
+            throw new ArgumentException($"Cell ({column}, {row}) is sea above sea level, at {cell.ElevationCm} cm.");
+        }
+
         void RequireRange(string name, int value, int least, int most)
         {
             if (value < least || value > most)

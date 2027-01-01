@@ -161,21 +161,55 @@ public sealed class SaveSlotTests : IDisposable
     [Fact]
     public void SavesFromAnotherBuildAreSetAside()
     {
-        byte[] newer = SaveFiles.WithState(WorldAt(9),
+        static byte[] Newer(ulong tick) => SaveFiles.WithState(WorldAt(tick),
             $"\"rulesVersion\":{SimulationInfo.RulesVersion}", $"\"rulesVersion\":{SimulationInfo.RulesVersion + 1}");
         Slot().Write(WorldAt(1));
         Slot().Write(WorldAt(2));
         foreach (ulong tick in (ulong[])[3, 4])
         {
-            File.WriteAllBytes(SavePath, newer);
+            File.WriteAllBytes(SavePath, Newer(tick + 10));
             Slot().Write(WorldAt(tick));
             Assert.Equal((tick, 1UL), (Slot().Read().Tick, Slot().BackupTick()));
         }
 
         Slot().Write(WorldAt(5));
-        Assert.Equal(newer, File.ReadAllBytes(SavePath + ".other-build-1"));
-        Assert.Equal(newer, File.ReadAllBytes(SavePath + ".other-build-2"));
+        Assert.Equal(Newer(13), File.ReadAllBytes(SavePath + ".other-build-1"));
+        Assert.Equal(Newer(14), File.ReadAllBytes(SavePath + ".other-build-2"));
         Assert.Equal((5UL, 4UL), (Slot().Read().Tick, Slot().BackupTick()));
+    }
+
+    [Fact]
+    public void BackupFromAnotherBuildIsSetAsideBeforeItIsReplaced()
+    {
+        byte[] newer = SaveFiles.WithState(WorldAt(9),
+            $"\"rulesVersion\":{SimulationInfo.RulesVersion}", $"\"rulesVersion\":{SimulationInfo.RulesVersion + 1}");
+        File.WriteAllText(SavePath, "damaged");
+        File.WriteAllBytes(Slot().BackupPath, newer);
+
+        Slot().Write(WorldAt(1));
+        Assert.Equal(newer, File.ReadAllBytes(Slot().BackupPath));
+        Slot().Write(WorldAt(2));
+
+        Assert.Equal((2UL, 1UL), (Slot().Read().Tick, Slot().BackupTick()));
+        Assert.Equal(newer, File.ReadAllBytes(SavePath + ".other-build-1"));
+    }
+
+    [Fact]
+    public void RepeatedFailuresSetOneCopyAside()
+    {
+        Slot().Write(WorldAt(1));
+        Slot().Write(WorldAt(2));
+        byte[] newer = SaveFiles.WithState(WorldAt(9),
+            $"\"rulesVersion\":{SimulationInfo.RulesVersion}", $"\"rulesVersion\":{SimulationInfo.RulesVersion + 1}");
+        File.WriteAllBytes(SavePath, newer);
+        var failing = new SaveSlot(SavePath) { BeforeReplace = target => { if (target == SavePath) throw new IOException("locked"); } };
+
+        Assert.Throws<SaveException>(() => failing.Write(WorldAt(3)));
+        Assert.Throws<SaveException>(() => failing.Write(WorldAt(3)));
+
+        Assert.Equal(newer, File.ReadAllBytes(SavePath));
+        Assert.Equal(1UL, Slot().BackupTick());
+        Assert.Equal(["world.society", "world.society.bak", "world.society.other-build-1"], FileNames());
     }
 
     [Fact]

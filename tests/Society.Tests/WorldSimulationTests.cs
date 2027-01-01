@@ -211,6 +211,21 @@ public class WorldSimulationTests
     }
 
     [Fact]
+    public void SystemsMustTakeTheWorkTheyDeclare()
+    {
+        var idle = new RecordingSystem(StepPhase.Commit, "idle", context =>
+        {
+            if (context.Boundary.Tick == 1)
+            {
+                context.Schedule(2, "wake");
+            }
+        }, workKinds: "wake");
+        var simulation = new WorldSimulation(EmptyWorld(), [idle]);
+        simulation.Step();
+        Assert.Contains("'idle'", Assert.Throws<InvalidOperationException>(simulation.Step).Message);
+    }
+
+    [Fact]
     public void UnsupportedKindsConsidersEverySystem()
     {
         WorldState world = EmptyWorld();

@@ -192,6 +192,7 @@ public class SaveFormatTests
     [InlineData("[1201,165,800,800000", "[-1200001,165,800,800000", "terrain: Cell (0, 0) needs elevation")]
     [InlineData("[1201,165,800,800000", "[1000001,165,800,800000", "terrain: Cell (0, 0) needs elevation")]
     [InlineData("[1201,165,800,800000", "[2147483648,165,800,800000", "terrain.cells[0]")]
+    [InlineData("1201,165,800,800000,\"grass\"", "1201,165,800,800000,\"sea\"", "terrain: Cell (0, 0) is sea above")]
     [InlineData("20000,950,400", "20000,950,951", "terrain: The river")]
     [InlineData("20000,950,400", "20000,950,-1", "terrain: The river")]
     [InlineData("\"grass\"", "\"swamp\"", "terrain.cells[0]")]

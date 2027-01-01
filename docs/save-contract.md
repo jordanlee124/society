@@ -60,6 +60,10 @@ At any stage a missing or malformed payload compatibility field is invalid state
 3. Re-encode the candidate and require identical canonical bytes. Restore the applicable systems and handlers. Only after validation succeeds, replace the host on the main thread and call `MapView.Attach` again, even for an equal terrain revision. Start paused at the saved tick, clear timing debt, selection and caches, and fit the map. Loading consumes no tick and adds no event.
 4. For writes, create a unique temporary file beside the slot, finish compression, flush to disk, close and validate it. Atomically replace the primary while retaining a known-good prior generation as `.bak`. For a first save use a same-directory atomic rename. Never delete the primary first or overwrite a good backup with a corrupt primary. Ignore orphan temporaries on startup. Offer explicit backup recovery with its tick. Never silently roll back.
 
+Only a save that the running program can continue becomes the backup or is offered for recovery. Each queued command needs a handler, and each item of scheduled work needs a system that declares its kind and runs when it is due. An intact save that needs another build or program is set aside as `.other-build-N`. The runner can still load one to inspect its saved tick.
+
+State is also invalid if a cell value is outside the limits in `TerrainMap`, sea lies above 0 cm, two river segments start in one cell, or a river flows back into itself.
+
 ## Headless interface
 
 - `--save FILE` writes once at the final committed tick. `--dump DIR` remains diagnostic JSON. The binary save and JSON dump have distinct readers.

@@ -22,7 +22,10 @@ public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? sim
     /// <summary>Runs before each rename with the path about to be replaced. Tests inject failures here.</summary>
     internal Action<string>? BeforeReplace { get; init; }
 
-    /// <summary>Writes the world's last committed tick, keeping the save it replaces as the backup.</summary>
+    /// <summary>
+    /// Writes the world's last committed tick, keeping the save it replaces as the backup. Copies a world that was
+    /// only loaded for inspection too, even if this program cannot continue it.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The world is part-way through a step.</exception>
     /// <exception cref="SaveException">Nothing was replaced, or only the backup by an equally good newer save.</exception>
     public void Write(WorldState world)
@@ -44,6 +47,13 @@ public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? sim
                     // Judge the copy, so that what is kept is exactly what was checked.
                     WriteDurably(temporaryPrior, File.ReadAllBytes(Path));
                     keepAs = PlaceFor(temporaryPrior);
+                }
+
+                if (keepAs == BackupPath && File.Exists(BackupPath)
+                    && PlaceFor(BackupPath) is { } place && place != BackupPath)
+                {
+                    BeforeReplace?.Invoke(place);
+                    File.Move(BackupPath, place, overwrite: true);
                 }
 
                 if (keepAs is not null)
@@ -100,7 +110,7 @@ public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? sim
     private static WorldState Load(string path) => WorldStateReader.Read(ReadPayload(path));
 
     /// <summary>
-    /// Where the save being replaced is kept. Only one that this program can continue becomes the backup. A damaged
+    /// Where a save about to be replaced is kept. Only one that this program can continue becomes the backup. A damaged
     /// one is dropped. An intact one that needs another program or build gets a name of its own, so that neither it
     /// nor a playable backup is lost.
     /// </summary>
@@ -114,10 +124,15 @@ public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? sim
         catch (SaveException error) when (error.Code != SaveErrors.Io)
         {
             return IsIntact(prior, error.Code)
-                ? Enumerable.Range(1, int.MaxValue).Select(n => $"{Path}.other-build-{n}").First(p => !File.Exists(p))
+                ? OtherBuildPath(File.ReadAllBytes(prior))
                 : null;
         }
     }
+
+    /// <summary>A free name, or the one that already holds these bytes after an earlier attempt failed.</summary>
+    private string OtherBuildPath(byte[] bytes) =>
+        Enumerable.Range(1, int.MaxValue).Select(n => $"{Path}.other-build-{n}")
+            .First(place => !File.Exists(place) || File.ReadAllBytes(place).AsSpan().SequenceEqual(bytes));
 
     private static bool IsIntact(string path, string code)
     {

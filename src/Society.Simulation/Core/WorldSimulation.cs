@@ -24,8 +24,8 @@ public interface ISimulationSystem
     string Key { get; }
 
     /// <summary>
-    /// Kinds of scheduled work this system claims with <see cref="StepContext.TakeWork"/>. Taking an undeclared kind
-    /// fails, so that a host can tell from these whether it can continue a save.
+    /// Kinds of scheduled work this system claims with <see cref="StepContext.TakeWork"/>. Each run must take all
+    /// due work of these kinds and no other, so that a host can tell from these whether it can continue a save.
     /// </summary>
     IReadOnlyCollection<string> WorkKinds => [];
 
@@ -116,6 +116,12 @@ public sealed class StepContext
         _running = system;
         system.Run(this);
         _running = null;
+        int left = _work.FindIndex(work => system.WorkKinds.Contains(work.Kind));
+        if (left >= 0)
+        {
+            throw new InvalidOperationException(
+                $"System '{system.Key}' declares scheduled work '{_work[left].Kind}' but left it at tick {Boundary.Tick}.");
+        }
     }
 
     internal void RequireAllWorkClaimed()
