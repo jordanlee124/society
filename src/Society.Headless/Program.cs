@@ -66,8 +66,8 @@ static int Simulate(RunOptions options)
     if (options.LoadFile is { } loaded && (target > world.Tick || options.SaveFile is not null) && simulation.UnsupportedKinds() is { Count: > 0 } kinds)
     {
         OfferBackup(new SaveSlot(loaded));
-        throw new InvalidOperationException(
-            $"This runner cannot resolve the save's queued {string.Join(", ", kinds)}. It can inspect tick {world.Tick}, but not advance or save it.");
+        throw new SaveException(SaveErrors.InvalidState,
+            $"core: this runner cannot resolve the save's queued {string.Join(", ", kinds)}. It can inspect tick {world.Tick}, but not advance or save it.");
     }
 
     Console.WriteLine(

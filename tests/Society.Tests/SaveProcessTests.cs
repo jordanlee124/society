@@ -174,6 +174,7 @@ public sealed class SaveProcessTests : IDisposable
             {
                 var refused = await Run(["--load", source, .. target, "--save", destination]);
                 Assert.Equal((2, ""), (refused.ExitCode, refused.Output));
+                Assert.Contains("error: invalid-state: ", refused.Error);
                 Assert.Contains(kind, refused.Error);
             }
 
