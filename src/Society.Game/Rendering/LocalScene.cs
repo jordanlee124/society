@@ -4,9 +4,8 @@ namespace Society.Game;
 
 /// <summary>Someone to draw, or several people standing on the same spot.</summary>
 /// <param name="Ids">In rising order.</param>
-/// <param name="CampId">The camp they stand in, or null.</param>
-/// <param name="IsOut">Whether they are away on a trip.</param>
-public sealed record Figure(double XCm, double YCm, IReadOnlyList<ulong> Ids, ulong? CampId, bool IsMoving, bool IsOut);
+/// <param name="CampId">The camp they stand in, or null while they are out.</param>
+public sealed record Figure(double XCm, double YCm, IReadOnlyList<ulong> Ids, ulong? CampId, bool IsMoving);
 
 /// <summary>
 /// What the map shows of one committed tick in one area. Reads the view again only when the tick or the area changes.
@@ -78,7 +77,7 @@ public sealed class LocalScene
     public IReadOnlyList<Figure> Figures(double? fraction, WalkReplay? replay)
     {
         var figures = new List<Figure>();
-        var standing = new Dictionary<(double X, double Y), (List<ulong> Ids, bool IsOut)>();
+        var standing = new Dictionary<(double X, double Y), List<ulong>>();
         foreach ((ulong id, (PersonRow? person, WalkRow? walk)) in _people)
         {
             WalkSample? at = id == replay?.Stop.Walk.Id ? replay.Position
@@ -91,26 +90,23 @@ public sealed class LocalScene
                 continue;
             }
 
-            bool isOut = person is null || person.Activity is WalkStages.Outbound or WalkStages.Survey or WalkStages.Return;
             if (isMoving)
             {
-                figures.Add(new Figure(x, y, [id], null, true, true));
+                figures.Add(new Figure(x, y, [id], null, true));
             }
-            else if (standing.TryGetValue((x, y), out var group))
+            else if (standing.TryGetValue((x, y), out List<ulong>? group))
             {
-                group.Ids.Add(id);
-                standing[(x, y)] = (group.Ids, group.IsOut || isOut);
+                group.Add(id);
             }
             else
             {
-                standing.Add((x, y), ([id], isOut));
+                standing.Add((x, y), [id]);
             }
         }
 
-        foreach (((double x, double y), (List<ulong> ids, bool isOut)) in standing)
+        foreach (((double x, double y), List<ulong> ids) in standing)
         {
-            ulong? camp = Camps.FirstOrDefault(c => c.XCm == x && c.YCm == y)?.Id;
-            figures.Add(new Figure(x, y, ids, camp, false, isOut && camp is null));
+            figures.Add(new Figure(x, y, ids, Camps.FirstOrDefault(c => c.XCm == x && c.YCm == y)?.Id, false));
         }
 
         return figures;

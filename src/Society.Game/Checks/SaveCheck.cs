@@ -9,7 +9,8 @@ namespace Society.Game;
 
 /// <summary>
 /// Loads a save made by the headless runner through the real controls, inspects its largest river outlet, steps, saves
-/// and tries damaged files. Needs a window. Takes <c>--load FILE</c> and <c>--out DIR</c>, and leaves
+/// and tries damaged files. Needs a window. Takes <c>--load FILE</c> and <c>--out DIR</c>, and optionally
+/// <c>--founders FILE</c> with the runner's founders start to compare with a new game. Leaves
 /// <c>from-godot.society</c> there for the runner to compare. Exits with 1 on a failure.
 /// </summary>
 public partial class SaveCheck : Node
@@ -62,8 +63,15 @@ public partial class SaveCheck : Node
         await Frames(3);
 
         StateDigests defaults = _main.Host.Digest();
-        Expect("a new game is the runner's default region", (512, 512, 0UL), (View.WidthCells, View.HeightCells, View.Tick));
+        Expect("a new game is founders on the runner's default region, paused", (512, 512, 0UL, true, true),
+            (View.WidthCells, View.HeightCells, View.Tick, View.Founding is not null, _main.Host.IsPaused));
         GD.Print($"new game root={defaults.Root}");
+        if (Option("--founders") is { } founders)
+        {
+            StateDigests runner = CanonicalState.Digest(new SaveSlot(founders).Read());
+            Expect("a new game is the runner's founders start", (0UL, runner.Root), (runner.Tick, defaults.Root));
+        }
+
         byte[] first = (await Capture("new-game")).GetData();
 
         await Click("%Load");
@@ -78,8 +86,8 @@ public partial class SaveCheck : Node
         GD.Print($"loaded tick={loaded.Tick} root={loaded.Root}");
         Expect("equal terrain revisions", 0UL, View.TerrainRevision);
         Expect("another world", true, loaded.Root != defaults.Root);
-        Expect("paused, fitted and nothing selected", (true, Canvas.Camera!.FitPixelsPerCell, null),
-            (_main.Host.IsPaused, Canvas.Camera.PixelsPerCell, Canvas.Selected));
+        Expect("paused, fitted and nothing selected", (true, Canvas.Camera!.FitPixelsPerCell, null, null, null),
+            (_main.Host.IsPaused, Canvas.Camera.PixelsPerCell, Canvas.Selected, Canvas.SelectedPerson, Canvas.SelectedCamp));
         Expect("the picture changed", false, (await Capture("loaded")).GetData().AsSpan().SequenceEqual(first));
 
         await InspectOutlet();

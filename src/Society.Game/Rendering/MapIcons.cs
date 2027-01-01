@@ -18,9 +18,9 @@ public sealed class MapIcons
 
     public static readonly MapIcon Person = new("person", 40, 64, Shadow(20), Body(20, "#3f74b5", false));
 
-    public static readonly MapIcon Group = new("group", 76, 64,
-        Shadow(22) + Shadow(38) + Shadow(54),
-        $"""<g transform="translate(0 -5)">{Body(20, "#d9a036", false)}{Body(56, "#6d8f3c", false)}</g>""" + Body(38, "#3f74b5", false));
+    public static readonly MapIcon Group = new("group", 76, 69,
+        Shadow(22) + Shadow(38, 63) + Shadow(54),
+        $"""{Body(20, "#d9a036", false)}{Body(56, "#6d8f3c", false)}<g transform="translate(0 5)">{Body(38, "#3f74b5", false)}</g>""");
 
     private readonly Dictionary<(string Name, int Width), ImageTexture> _textures = [];
 
@@ -43,7 +43,7 @@ public sealed class MapIcons
         return texture;
     }
 
-    private static string Shadow(int x) => $"""<ellipse cx="{x}" cy="58" rx="12" ry="4" fill="#14181d" opacity="0.35"/>""";
+    private static string Shadow(int x, int y = 58) => $"""<ellipse cx="{x}" cy="{y}" rx="12" ry="4" fill="#14181d" opacity="0.35"/>""";
 
     /// <summary>A ridge tent, seen from the front left, with its front peak at a position.</summary>
     private static string Tent(int x, int y, double scale) => FormattableString.Invariant($"""

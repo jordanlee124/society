@@ -162,6 +162,10 @@ public partial class MapCanvas : Control
         RedrawScene();
     }
 
+    /// <summary>The middle of the figure that shows a person, in the control's pixels, or null if none does.</summary>
+    public Vector2? FigureCentre(ulong id) => Camera is { IsLocal: true }
+        && _figures.FirstOrDefault(f => f.Ids.Contains(id)) is { } figure ? FigureRect(figure).GetCenter() : null;
+
     public void ClearSelection() => Select(null, null, null);
 
     public void SelectPerson(ulong id) => Select(null, id, null);
@@ -171,7 +175,7 @@ public partial class MapCanvas : Control
     public void ShowWalk(IReadOnlyCollection<PointCm> points, PointCm at)
     {
         const float Margin = 48;
-        const double LargestScale = 96;
+        const double LargestScale = 160;
         if (Camera is null)
         {
             return;
@@ -445,15 +449,20 @@ public partial class MapCanvas : Control
             return;
         }
 
+        // Camps with the label below them, paths and the selected route need the room.
+        HashSet<(long Column, long Row)> used =
+        [
+            .. _scene.Camps.SelectMany(camp => new[] { ((long)camp.Column, (long)camp.Row), (camp.Column, camp.Row + 1L) }),
+            .. _scene.Paths.SelectMany(path => new[] { path.From, path.To }).Concat(_route?.Route ?? [])
+                .Select(point => (point.XCm / WorldScale.CmPerCell, point.YCm / WorldScale.CmPerCell)),
+        ];
         Font font = GetThemeDefaultFont();
         (int left, int top, int right, int bottom) = Camera.VisibleCells();
         for (int row = top; row < bottom; row++)
         {
             for (int column = left; column < right; column++)
             {
-                // A camp has its own label there.
-                if (!_host.Current.TryCell(column, row, out CellView cell)
-                    || _scene.Camps.Any(camp => (camp.Column, camp.Row) == (column, row)))
+                if (used.Contains((column, row)) || !_host.Current.TryCell(column, row, out CellView cell))
                 {
                     continue;
                 }
@@ -549,9 +558,9 @@ public partial class MapCanvas : Control
     /// <summary>A dark edge, bare earth and a paler worn middle, from below.</summary>
     private static (Color Colour, float Width)[] PathStrokes(float width) =>
     [
-        (Color.FromHtml("4a311c"), width + Mathf.Clamp(width * 0.3f, 2, 4)),
-        (Color.FromHtml("a9783f"), width),
-        (Color.FromHtml("c99c60"), width * 0.45f),
+        (Color.FromHtml("6a4826"), width + Mathf.Clamp(width * 0.2f, 1.5f, 3)),
+        (Color.FromHtml("a87a45"), width),
+        (Color.FromHtml("c79d66"), width * 0.5f),
     ];
 
     private void DrawCamps()
@@ -576,7 +585,8 @@ public partial class MapCanvas : Control
 
             DrawIcon(_camps, MapIcons.Camp, rect);
             string text = $"Camp, {camp.Residents} {(camp.Residents == 1 ? "person" : "people")}";
-            float y = rect.Position.Y > 1.5f * LabelFontSize ? rect.Position.Y - 5 : rect.End.Y + LabelFontSize;
+            float y = Camera.IsLocal ? rect.GetCenter().Y + ResidentsBelow + LabelFontSize + 4
+                : rect.Position.Y > 1.5f * LabelFontSize ? rect.Position.Y - 5 : rect.End.Y + LabelFontSize;
             DrawText(_camps, text, new Vector2(rect.GetCenter().X, y));
         }
     }
@@ -612,7 +622,9 @@ public partial class MapCanvas : Control
 
             if (isSelected)
             {
-                DrawText(_people, $"Person {SelectedPerson}", new Vector2(rect.GetCenter().X, rect.End.Y + LabelFontSize + 3));
+                // Below the camp's own label, if they are in camp.
+                int line = figure.CampId is null ? 1 : 2;
+                DrawText(_people, $"Person {SelectedPerson}", new Vector2(rect.GetCenter().X, rect.End.Y + line * (LabelFontSize + 4)));
             }
         }
     }
@@ -626,7 +638,7 @@ public partial class MapCanvas : Control
         }
 
         // A finished trip stays as a fainter trace until midnight.
-        float strength = walk.Remaining.IsEmpty ? 0.5f : 1;
+        float strength = walk.Remaining.IsEmpty ? 0.7f : 1;
         Color light = Color.FromHtml("fff3a8") with { A = strength };
         Color dark = OutlineColour with { A = 0.7f * strength };
         for (int i = 1; i < walk.Route.Length; i++)
@@ -647,23 +659,28 @@ public partial class MapCanvas : Control
     }
 
     private static MapIcon IconOf(Figure figure) =>
-        figure.Ids.Count > 1 ? MapIcons.Group : figure.IsOut ? MapIcons.Walker : MapIcons.Person;
+        figure.Ids.Count > 1 ? MapIcons.Group : figure.CampId is null ? MapIcons.Walker : MapIcons.Person;
 
     /// <summary>Feet on the position, except that people in a camp stand in front of its tents.</summary>
     private Rect2 FigureRect(Figure figure)
     {
-        float height = Mathf.Round((float)Math.Clamp(18 + Camera!.PixelsPerCell * 0.11, 19, 44));
+        float height = FigureHeight;
         MapIcon icon = IconOf(figure);
         var size = new Vector2(Mathf.Round(height * icon.Width / icon.Height), height);
-        (double x, double y) = Camera.CellToScreen(figure.XCm / WorldScale.CmPerCell, figure.YCm / WorldScale.CmPerCell);
+        (double x, double y) = Camera!.CellToScreen(figure.XCm / WorldScale.CmPerCell, figure.YCm / WorldScale.CmPerCell);
         var feet = new Vector2((float)x, (float)y);
         if (figure.CampId is not null)
         {
-            feet.Y += CampSize.Y * 0.42f + height;
+            feet.Y += ResidentsBelow;
         }
 
         return new Rect2(feet - new Vector2(size.X / 2, size.Y * 0.91f), size);
     }
+
+    private float FigureHeight => Mathf.Round((float)Math.Clamp(18 + Camera!.PixelsPerCell * 0.11, 19, 44));
+
+    /// <summary>How far below a camp's centre its residents stand.</summary>
+    private float ResidentsBelow => CampSize.Y * 0.42f + FigureHeight;
 
     private Rect2 CampRect(CampRow camp) => new(ScreenPoint(camp.XCm, camp.YCm) - CampSize / 2, CampSize);
 
@@ -671,7 +688,8 @@ public partial class MapCanvas : Control
     {
         get
         {
-            float width = Mathf.Round((float)Math.Clamp(Camera!.PixelsPerCell * 0.55, 38, 150));
+            // A symbol on the fitted map. Close up it must not hide the cells around it.
+            float width = Camera!.IsLocal ? Mathf.Round((float)Math.Clamp(Camera.PixelsPerCell * 0.55, 26, 150)) : 38;
             return new Vector2(width, Mathf.Round(width * MapIcons.Camp.Height / MapIcons.Camp.Width));
         }
     }
@@ -729,6 +747,7 @@ public partial class MapCanvas : Control
 
     private void RedrawScene()
     {
+        _labels.QueueRedraw();
         _paths.QueueRedraw();
         _camps.QueueRedraw();
         _people.QueueRedraw();
@@ -738,7 +757,6 @@ public partial class MapCanvas : Control
     {
         _terrain.QueueRedraw();
         _geometry.QueueRedraw();
-        _labels.QueueRedraw();
         RedrawScene();
         if (Camera is not null && Camera.PixelsPerCell == _riversScale)
         {

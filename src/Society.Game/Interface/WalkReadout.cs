@@ -40,7 +40,7 @@ public static class WalkReadout
         {
             WalkStages.Waiting => $"Waiting at camp to leave at {Clock(person.Walk!.DepartTick)}.",
             WalkStages.AtCamp => "At camp, with no trip today.",
-            _ => $"{Name(person.Activity)}.",
+            _ => $"{Name(person)}.",
         };
         return new InspectorText($"Person {Number(person.Person.Id)}", sentence, rows, []);
     }
@@ -56,7 +56,7 @@ public static class WalkReadout
             if (view.TryPerson(id, out PersonView? walker) && walker.Camp.Id == camp.Id)
             {
                 trip ??= walker.Walk;
-                walkers.Add((id, $"Person {Number(id)}: {LowerFirst(Name(walker.Activity))}"));
+                walkers.Add((id, $"Person {Number(id)}: {LowerFirst(Name(walker))}"));
             }
         }
 
@@ -102,15 +102,16 @@ public static class WalkReadout
         return string.Join(' ', parts);
     }
 
-    private static string Name(string activity) => activity switch
+    private static string Name(PersonView person) => person.Activity switch
     {
         WalkStages.Waiting => "Waiting to leave",
+        WalkStages.Outbound when person.Walk!.UsedSeconds == 0 => "Leaving for the wood",
         WalkStages.Outbound => "Walking to the wood",
         WalkStages.Survey => "Surveying the wood",
         WalkStages.Return => "Walking back to camp",
         WalkStages.Done => "Back at camp after the survey",
         WalkStages.AtCamp => "At camp",
-        _ => throw new ArgumentOutOfRangeException(nameof(activity), activity, "Unknown activity."),
+        _ => throw new ArgumentOutOfRangeException(nameof(person), person.Activity, "Unknown activity."),
     };
 
     private static string LowerFirst(string text) => char.ToLowerInvariant(text[0]) + text[1..];

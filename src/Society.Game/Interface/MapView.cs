@@ -57,6 +57,9 @@ public partial class MapView : CanvasLayer
     /// <summary>The replay in progress, or null while the map shows the world itself.</summary>
     public WalkReplay? Replay => _replay;
 
+    /// <summary>The part of the last completed hour that the map shows, or null at committed positions.</summary>
+    public double? ShownFraction => _interval.Fraction;
+
     public MapCanvas Canvas { get; private set; } = null!;
 
     public override void _Ready()
