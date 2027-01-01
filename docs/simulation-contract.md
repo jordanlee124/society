@@ -21,7 +21,7 @@ Use integer operations for authoritative generation and decisions, including noi
 
 ## Time and resolution order
 
-Tick 0 is 00:00 on 1 January, year 1, after initialisation. Use ordinary month lengths with February fixed at 28 days. Every year is 8,760 ticks. Weeks run continuously every 168 ticks. Seasons start on 1 January, April, July and October. At tick 0 no periodic handler runs. Advancing from T to T+1 closes the elapsed hour. Use T+1 to decide which boundaries are due.
+Tick 0 is 00:00 on 1 January, year 1, after initialisation. Use ordinary month lengths with February fixed at 28 days. Every year is 8,760 ticks. Weeks run continuously every 168 ticks. Seasons start on 1 January, April, July and October. At tick 0 no periodic handler runs. The [P2.1 scenario](founding.md) can commit its single initialisation event here before publishing the first view. Advancing from T to T+1 closes the elapsed hour. Use T+1 to decide which boundaries are due.
 
 | Order | When | Operation |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ Use the standard .NET SHA-256 implementation as a simple reproducible starting p
 | slot | 64 | Stable decision slot within that domain |
 | retry | 32 | Starts at zero for this draw |
 
-Reserve domain 0 for tests, 1 for terrain, 2 for weather, 3 for births, 4 for mortality, 5 for food ties and 6 for job ties. Register additional domains explicitly. For contests use the full contest ID as the slot and a distinct domain per contest type. Ordinary slots name decisions, independent of call order. For a uniform integer below positive N, accept values below `floor(2^64 / N) × N` using wide arithmetic, take the remainder modulo N and increment retry only on rejection.
+Reserve domain 0 for tests, 1 for terrain, 2 for weather, 3 for births, 4 for mortality, 5 for food ties, 6 for job ties and 7 for founding site ties (P2.1). Register additional domains explicitly. For contests use the full contest ID as the slot and a distinct domain per contest type. Ordinary slots name decisions, independent of call order. For a uniform integer below positive N, accept values below `floor(2^64 / N) × N` using wide arithmetic, take the remainder modulo N and increment retry only on rejection.
 
 | Inputs in field order | Expected unsigned draw |
 | --- | --- |
@@ -68,7 +68,7 @@ Target byte-identical replay on Windows x64 and Linux x64 with the same pinned S
 
 Use one logical representation for diagnostics and save verification. The save container may compress it. Encode a restricted JSON subset as UTF-8 without BOM, whitespace outside strings or trailing newline. Keys are unique ASCII identifiers in ordinal order. Strings use literal Unicode scalar values, escaping only double quote, backslash and U+0000 through U+001F. Use backslash escapes for quote and backslash and lowercase four-digit `\u` escapes for controls. Reject invalid Unicode. Numbers are decimal integers with no leading zeros or negative zero. Use lowercase JSON booleans and null. Treat IDs as exact integers throughout.
 
-- The root has `core`, `history` and `terrain` at P1.2a. Record named subsystems when introduced. Each task lists its fields, types and ordering in its test fixture.
+- The root has `core`, `history` and `terrain` at P1.2a. P2.1 inserts [settlements](founding.md#records-shared-by-the-simulation-reader-and-tests) between history and terrain. Record named subsystems when introduced. Each task lists its fields, types and ordering in its test fixture.
 - Core includes clock, highest processed command sequence (including rejections), seed, dimensions, rules and schema versions, content digest, settings, next IDs, ordered pending commands and scheduled work. History includes committed event data or its immutable prefix digest and cursor. Terrain includes baseline data and current changes.
 - Sort entity collections by typed numeric ID, terrain by row then column and queues by due tick then recorded sequence. Preserve meaningful array order such as route steps. Include reservations, partial progress and committed itineraries. Omit lookup caches, camera, frame timings, host paths, wall time and compression details.
 - Compute lowercase hex SHA-256 of each subsystem's canonical bytes and separately of the whole canonical root. Report tick and all digests. On disagreement retain both inputs, the first differing tick and a field diff by subsystem. Hash at requested checkpoints, never per rendered frame.

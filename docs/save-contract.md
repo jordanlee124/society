@@ -11,6 +11,10 @@ This is the implementation contract for P1.6. Success means the player can reope
 - On a normal new game, replace the tiny demo in `Main` with `WorldState.Generate` using the runner's defaults (seed 0, 512 × 512, coast on). Keep the tiny fixture available for checks. The coordinator creates the simulation and host, then calls `MapView.Attach`.
 - Provide Save and Load for one local slot under `user://saves/`. Resolve that path in Godot. Show the saved tick or an actionable error. Leave the camera and running state unchanged when saving or when loading fails.
 
+## P2.1 extension
+
+Use the [founding records and validation rules](founding.md#saves-and-replay) when implementing P2.1. Save the founding result even at tick 0. Keep the container and refusal order below. Include the new subsystem in the runner, comparison tools, headless tests and game saves.
+
 ## What survives
 
 Capture only a completed boundary, including tick 0. Reject mid-step and faulted worlds. Use the exact uncompressed bytes from [canonical state](simulation-contract.md) as the payload. The saved checksum must equal the root digest for that tick. Compressed file bytes can differ across platforms.

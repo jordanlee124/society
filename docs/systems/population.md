@@ -4,9 +4,11 @@
 
 Give every person a stable identity, birthplace, age, health, home, household and life status. Add skills, employer, workplace, earnings and relationships as those systems arrive. A household pools shelter, supplies and later cash. Record which balances are individual and which are shared.
 
+The [P2.1 person and household records](../founding.md#records-shared-by-the-simulation-reader-and-tests) and [opening roster](../phase-2-balance.md) define the first arrivals. Add employment, learned skills and migration when those systems can change them.
+
 ## Life cycle
 
-- Founders bring explicit tools, supplies and skills. Record births with kinship links. Dependants consume food and occupy housing.
+- Founders bring household tools, grain and firewood and begin without skill bonuses. Record births with kinship links. Dependants consume food and occupy housing.
 - Allocate meals, warmth and shelter from household resources. Track unmet needs over time so one missed meal differs from sustained deprivation.
 - Grow, learn skills, seek [employment](employment.md), form households, have children, age and die. Nutrition, crowding, health and security affect birth and survival probabilities.
 - Death releases work and housing claims. Transfer possessions to an estate or surviving household. Preserve historical references.
