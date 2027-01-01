@@ -88,6 +88,53 @@ internal ref struct CanonicalReader(ReadOnlySpan<byte> payload)
         return _json.GetInt32();
     }
 
+    public ulong? OptionalUnsigned()
+    {
+        Advance();
+        return _json.TokenType == JsonTokenType.Null ? null : _json.GetUInt64();
+    }
+
+    public string? OptionalText()
+    {
+        Advance();
+        return _json.TokenType is JsonTokenType.Null or JsonTokenType.String
+            ? _json.GetString() : throw new JsonException($"expected a string or null but found {_json.TokenType}");
+    }
+
+    /// <summary>Opens an object or array, or returns false for null.</summary>
+    public bool BeginOptional(JsonTokenType start)
+    {
+        Advance();
+        return _json.TokenType == start || (_json.TokenType == JsonTokenType.Null
+            ? false : throw new JsonException($"expected {start} or null but found {_json.TokenType}"));
+    }
+
+    /// <summary>Reads an array of unsigned numbers inside an item.</summary>
+    public List<ulong> UnsignedArray()
+    {
+        var values = new List<ulong>();
+        BeginArray();
+        while (!AtArrayEnd())
+        {
+            values.Add(_json.GetUInt64());
+        }
+
+        return values;
+    }
+
+    /// <summary>Reads an array of references inside an item.</summary>
+    public List<EntityRef> ReferenceArray()
+    {
+        var values = new List<EntityRef>();
+        BeginArray();
+        while (!AtArrayEnd())
+        {
+            values.Add(CurrentReference());
+        }
+
+        return values;
+    }
+
     public bool Bool()
     {
         Advance();
@@ -118,11 +165,11 @@ internal ref struct CanonicalReader(ReadOnlySpan<byte> payload)
     public EntityRef Reference()
     {
         Advance();
-        if (_json.TokenType == JsonTokenType.Null)
-        {
-            return default;
-        }
+        return _json.TokenType == JsonTokenType.Null ? default : CurrentReference();
+    }
 
+    private EntityRef CurrentReference()
+    {
         if (_json.TokenType != JsonTokenType.StartObject)
         {
             throw new JsonException($"expected a reference or null but found {_json.TokenType}");
@@ -145,6 +192,12 @@ internal ref struct CanonicalReader(ReadOnlySpan<byte> payload)
         {
             throw new JsonException("expected the end of the state");
         }
+    }
+
+    private bool AtArrayEnd()
+    {
+        Advance();
+        return _json.TokenType == JsonTokenType.EndArray;
     }
 
     private void Expect(JsonTokenType type)

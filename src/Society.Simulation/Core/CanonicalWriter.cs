@@ -74,6 +74,9 @@ public sealed class CanonicalWriter
 
     public CanonicalWriter Number(ulong value) => Integer(value);
 
+    /// <summary>A number, or null if absent.</summary>
+    public CanonicalWriter Optional(ulong? value) => value is { } number ? Number(number) : Null();
+
     public CanonicalWriter Bool(bool value)
     {
         BeforeValue();

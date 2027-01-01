@@ -12,7 +12,7 @@ Requires Phase 1. Keep task IDs stable. Implement in the order below. Every task
 
 - [ ] **P2.1 — Founders and site selection** (after P1.6)
   - Implement the [founding scenario](../founding.md), its versioned catalogue, household stocks, typed family links, scored selection and tick-zero history. Include the runner query and both hosts' save and load paths.
-  - **Verify** — Run the [founding checks](../testing.md#p21-founding-checks), including failure, replay and conservation. Confirm the settlement and history records agree.
+  - **Verify** — Run the [founding checks](../testing.md#p21-founding-checks), including failure, replay and conservation. Confirm the settlement and history records agree. The Linux and Windows comparison is part of [GitHub Actions](../../.github/workflows/checks.yml). The rendered panel is checked on Linux only.
 
 - [ ] **P2.4 — Walking, paths and first visible camp** (after P2.1)
   - Settle movement costs, crossing geometry, daily availability and wear before implementation. Connect camp to actual resource sites. Track movement, wear and [within-hour routes](../view-contract.md). Schedule a reproducible outward and return trip in a test scenario. Leave goods untouched until P2.2.

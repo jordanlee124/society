@@ -33,11 +33,23 @@ public partial class Main : Node2D
         _map.SaveRequested += Save;
         _map.LoadRequested += () => Load(_slot.Resume, "Loaded");
         _map.BackupRequested += () => Load(_slot.ResumeBackup, "Loaded the backup");
-        Show(WorldSimulation.CreateStandard(StartingWorld ?? WorldState.Generate(
-            0, WorldScale.RegionCellsPerSide, WorldScale.RegionCellsPerSide, new TerrainSettings())));
+        try
+        {
+            Show(WorldSimulation.CreateStandard(
+                StartingWorld ?? StartOptions.Parse(OS.GetCmdlineUserArgs()).CreateWorld()));
+        }
+        catch (ArgumentException error)
+        {
+            GD.PrintErr($"error: {error.Message}");
+            SetProcess(false);
+            GetTree().Quit(2);
+            return;
+        }
+
         IWorldView view = Host.Current;
         GD.Print($"Society game host: rules={SimulationInfo.RulesVersion} tick={view.Tick} "
-            + $"width={view.WidthCells} height={view.HeightCells} paused={Host.IsPaused}");
+            + $"width={view.WidthCells} height={view.HeightCells} paused={Host.IsPaused} "
+            + $"founding={view.Founding?.Event.Kind ?? "no-attempt"}");
     }
 
     public override void _Process(double delta)

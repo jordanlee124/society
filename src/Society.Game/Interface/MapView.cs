@@ -28,6 +28,8 @@ public partial class MapView : CanvasLayer
     private Label _hint = null!;
     private Label _names = null!;
     private Label _values = null!;
+    private Control _settlement = null!;
+    private FoundingView? _shownFounding;
     private VBoxContainer _legend = null!;
     private Control _notice = null!;
     private Label _noticeText = null!;
@@ -52,6 +54,7 @@ public partial class MapView : CanvasLayer
         _hint = GetNode<Label>("%Hint");
         _names = GetNode<Label>("%Names");
         _values = GetNode<Label>("%Values");
+        _settlement = GetNode<Control>("%Settlement");
         _legend = GetNode<VBoxContainer>("%Legend");
         _notice = GetNode<Control>("%Notice");
         _noticeText = GetNode<Label>("%NoticeText");
@@ -195,8 +198,37 @@ public partial class MapView : CanvasLayer
             Canvas.Selected is var (column, row)
                 ? CellReadout.Describe(view, column, row, Canvas.RiverFrom(column, row)) : null;
         _hint.Visible = rows is null;
-        _names.Text = string.Join('\n', rows?.Select(item => item.Label) ?? []);
-        _values.Text = string.Join('\n', rows?.Select(item => item.Value) ?? []);
+        ShowRows(_names, _values, rows ?? []);
+        ShowFounding(view.Founding);
+    }
+
+    // A view is new every tick, but equal to the last while it holds the same event and lists. That comparison
+    // does not read the lists, so the sums over them run only after a change.
+    private void ShowFounding(FoundingView? founding)
+    {
+        if (Equals(founding, _shownFounding))
+        {
+            return;
+        }
+
+        _shownFounding = founding;
+        _settlement.Visible = founding is not null;
+        if (founding is null)
+        {
+            return;
+        }
+
+        FoundingText text = FoundingReadout.Describe(founding);
+        GetNode<Label>("%FoundingOutcome").Text = text.Outcome;
+        ShowRows(GetNode<Label>("%FoundingNames"), GetNode<Label>("%FoundingValues"), text.Facts);
+        GetNode<Label>("%EvidenceTitle").Text = text.EvidenceTitle;
+        ShowRows(GetNode<Label>("%EvidenceNames"), GetNode<Label>("%EvidenceValues"), text.Evidence);
+    }
+
+    private static void ShowRows(Label names, Label values, IReadOnlyList<(string Label, string Value)> rows)
+    {
+        names.Text = string.Join('\n', rows.Select(item => item.Label));
+        values.Text = string.Join('\n', rows.Select(item => item.Value));
     }
 
     private void ShowLegend()

@@ -6,12 +6,15 @@ using Society.Simulation;
 const string Usage = """
     Usage:
       Society.Headless [--seed N] [--width N] [--height N] [--coast on|off]
+                       [--scenario founders]
                        [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
       Society.Headless --fixture tiny [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
       Society.Headless --load FILE [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
       Society.Headless --compare LEFT RIGHT
 
       --coast      give one side of the generated map a coastline (default on)
+      --scenario founders
+                   start with a group that surveys the map and makes camp, if any site is viable
       --ticks N    advance to tick N (default 0, or the saved tick after --load)
       --every N    also report a checkpoint every N ticks from the start (default 0, final tick only)
       --dump DIR   write canonical state for each checkpoint to DIR/tick-N.json
@@ -19,6 +22,7 @@ const string Usage = """
       --load FILE  continue a saved world
       --cell C,R   QUERY: print a cell and its site data by column and row at the final tick
       --at-cm X,Y  QUERY: print the cell containing a position in centimetres
+      --founding   QUERY: print the founding choice, its evidence and the current totals
       --compare    list differing fields between two dumped states (exit 1 if any)
     """;
 
@@ -55,6 +59,8 @@ static int Simulate(RunOptions options)
 {
     WorldState world = options.LoadFile is { } file ? Load(file)
         : options.UseFixture ? WorldFixtures.CreateTinyWorld()
+        : options.HasFounders ? WorldState.CreateFounders(
+            options.Seed, TerrainGenerator.Generate(options.Seed, options.Width, options.Height, options.Settings), options.Settings)
         : WorldState.Generate(options.Seed, options.Width, options.Height, options.Settings);
     ulong target = options.Ticks ?? world.Tick;
     if (target < world.Tick)
@@ -107,6 +113,11 @@ static int Simulate(RunOptions options)
         {
             Console.WriteLine($"position={x},{y} outside");
         }
+    }
+
+    if (options.Founding)
+    {
+        PrintFounding(view);
     }
 
     return 0;
@@ -164,6 +175,35 @@ static void PrintCell(TerrainMap terrain, IWorldView view, int column, int row)
     static string Flag(bool value) => value ? "true" : "false";
 }
 
+static void PrintFounding(IWorldView view)
+{
+    if (view.Founding is not { } founding)
+    {
+        Console.WriteLine("founding=no-attempt");
+        return;
+    }
+
+    HistoryEvent start = founding.Event;
+    FoundingFacts facts = start.Facts!;
+    string camp = start.Cell is var (column, row) ? $"{column},{row}" : "none";
+    Console.WriteLine($"founding={start.Kind} reason={start.Reason} tick={start.Tick} "
+        + $"settlement={(start.Subject.IsAbsent ? "none" : start.Subject.Id)} cell={camp} eligible={facts.EligibleCount}");
+    Console.WriteLine($"rejected {string.Join(' ', SiteRejections.InOrder.Select(reason => $"{reason}={facts.Rejected[reason]}"))}");
+    Console.WriteLine($"opening {Stock(facts.OpeningStock)}");
+    Console.WriteLine($"winner={Candidate(facts.Winner)}");
+    Console.WriteLine($"runnerUp={Candidate(facts.RunnerUp)}");
+    Console.WriteLine($"current tick={view.Tick} settlements={founding.Settlements.Count} households={founding.Households.Count} "
+        + $"people={founding.People.Count} {Stock(WorldState.TotalStock(founding.Households))}");
+
+    static string Stock(IEnumerable<KeyValuePair<string, long>> stock) =>
+        string.Join(' ', stock.Select(item => $"{item.Key}={item.Value}"));
+
+    static string Candidate(FoundingCandidate? site) => site is null ? "none"
+        : $"{site.Column},{site.Row} foundingPpm={site.FoundingPpm} geographyPpm={site.GeographyPpm} waterPpm={site.WaterPpm} "
+            + $"foodPpm={site.FoodPpm} groundPpm={site.GroundPpm} tradePpm={site.TradePpm} floodRiskPpm={site.FloodRiskPpm} "
+            + $"woodPpm={site.WoodPpm} woodDistanceCm={site.WoodDistanceCm}";
+}
+
 static void Report(WorldState world, string? dumpDirectory)
 {
     StateDigests digests = CanonicalState.Digest(world);
@@ -211,6 +251,10 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong? Tick
 
     public bool UseFixture { get; private init; }
 
+    public bool HasFounders { get; private init; }
+
+    public bool Founding { get; private init; }
+
     public string? LoadFile { get; private init; }
 
     public string? SaveFile { get; private init; }
@@ -222,14 +266,24 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong? Tick
     public static RunOptions Parse(string[] args)
     {
         var options = new RunOptions(0, WorldScale.RegionCellsPerSide, WorldScale.RegionCellsPerSide, null, 0, null);
+        bool describesWorld = false;
         for (int i = 0; i < args.Length; i += 2)
         {
+            if (args[i] == "--founding")
+            {
+                // The only option without a value.
+                options = options with { Founding = true };
+                i--;
+                continue;
+            }
+
             if (i + 1 >= args.Length)
             {
                 throw new ArgumentException($"{args[i]} needs a value.");
             }
 
             string value = args[i + 1];
+            describesWorld |= args[i] is "--seed" or "--width" or "--height" or "--coast" or "--scenario";
             options = args[i] switch
             {
                 "--seed" => options with { Seed = Unsigned(value) },
@@ -251,22 +305,22 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong? Tick
                 "--load" => options with { LoadFile = value },
                 "--fixture" when value == "tiny" => options with { UseFixture = true },
                 "--fixture" => throw new ArgumentException($"Unknown fixture {value}."),
+                "--scenario" when value == "founders" => options with { HasFounders = true },
+                "--scenario" => throw new ArgumentException($"Unknown scenario {value}."),
                 "--cell" => options with { Cell = CellIndex(Pair(value)) },
                 "--at-cm" => options with { AtCm = Pair(value) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
 
-        bool describesWorld = args.Where((_, i) => i % 2 == 0)
-            .Any(a => a is "--seed" or "--width" or "--height" or "--coast");
         if (options.LoadFile is not null && (options.UseFixture || describesWorld))
         {
-            throw new ArgumentException("A save has its own seed, dimensions and terrain. Use --load without them.");
+            throw new ArgumentException("A save has its own seed, dimensions, terrain and settlers. Use --load without them.");
         }
 
         if (options.UseFixture && describesWorld)
         {
-            throw new ArgumentException("A fixture has its own seed, dimensions and terrain.");
+            throw new ArgumentException("A fixture has its own seed, dimensions and terrain, and no settlers.");
         }
 
         WorldScale.ValidateDimensions(options.Width, options.Height);

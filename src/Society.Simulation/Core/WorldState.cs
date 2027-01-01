@@ -63,38 +63,13 @@ public sealed class WorldState
     {
         var world = new WorldState(seed, terrain, settings);
         Catalogue catalogue = Catalogue.Current;
-        FoundingSurvey survey = FoundingSurvey.Of(seed, terrain, catalogue.Site);
-        if (survey.Winner is { } site)
-        {
-            EntityRef camp = world.IssueId(EntityTypes.Settlement);
-            var settlement = new Settlement(camp.Id, site.Column, site.Row, world.Tick);
-            FounderGroup group = FounderRoster.Create(catalogue, settlement, type => world.IssueId(type).Id);
-            world.Settlements = [settlement];
-            world.Households = group.Households;
-            world.People = group.People;
-            world._events.Add(new HistoryEvent(
-                world.IssueId(EntityTypes.Event).Id, world.Tick, FoundingEvents.Founded, camp)
-            {
-                Actors = [.. group.People.Select(p => new EntityRef(EntityTypes.Person, p.Id))],
-                Cell = (site.Column, site.Row),
-                Facts = Facts(survey, group.Households),
-                Reason = FoundingEvents.BestViableSite,
-            });
-        }
-        else
-        {
-            world._events.Add(new HistoryEvent(
-                world.IssueId(EntityTypes.Event).Id, world.Tick, FoundingEvents.Failed, default)
-            {
-                Facts = Facts(survey, []),
-                Reason = FoundingEvents.NoViableSite,
-            });
-        }
-
+        FoundingStart start = FoundingStart.From(
+            FoundingSurvey.Of(seed, terrain, catalogue.Site), catalogue, type => world.IssueId(type).Id);
+        world.Settlements = start.Settlements;
+        world.Households = start.Households;
+        world.People = start.People;
+        world._events.Add(start.Event);
         return world;
-
-        static FoundingFacts Facts(FoundingSurvey survey, ImmutableArray<Household> households) => new(
-            survey.EligibleCount, TotalStock(households), survey.Rejected, survey.RunnerUp, survey.Winner);
     }
 
     /// <summary>Quantity of every good over some households, including zero.</summary>

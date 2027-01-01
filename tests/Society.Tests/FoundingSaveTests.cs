@@ -1,0 +1,307 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Society.Simulation;
+using Xunit;
+
+namespace Society.Tests;
+
+/// <summary>Saving, loading and refusing founded worlds within one process.</summary>
+public class FoundingSaveTests
+{
+    private const string MiddleCandidate = "{\"column\":1,\"floodRiskPpm\":0,\"foodPpm\":600000,\"foundingPpm\":732000,"
+        + "\"geographyPpm\":665000,\"groundPpm\":1000000,\"row\":0,\"tradePpm\":0,\"waterPpm\":950000,\"woodDistanceCm\":10000,\"woodPpm\":1000000}";
+    private const string EndOfEvents = "]},\"settlements\":{";
+    private const string NoRecords = "{\"households\":[],\"people\":[],\"settlements\":[]}";
+    private const string OneSettlement = "{\"households\":[],\"people\":[],\"settlements\":[{\"column\":0,\"foundedTick\":0,\"id\":1,\"row\":0}]}";
+
+    [Theory]
+    [InlineData("river", 0)]
+    [InlineData("river", 23)]
+    [InlineData("lone", 0)]
+    [InlineData("sea", 0)]
+    [InlineData("sea", 23)]
+    public void LoadedWorldContinuesLikeTheOriginal(string name, ulong savedTick)
+    {
+        WorldState control = World(name);
+        WorldSimulation.CreateStandard(control).Run(savedTick);
+        WorldState loaded = SaveFiles.RoundTrip(control);
+
+        Assert.Equal(FoundingMaps.Text(control), FoundingMaps.Text(loaded));
+        Assert.Equal(["core", "history", "settlements", "terrain"], CanonicalState.Digest(loaded).Subsystems.Select(s => s.Key));
+        Assert.Equal(control.People, loaded.People);
+        Assert.NotNull(loaded.Founding);
+
+        WorldSimulation.CreateStandard(control).Run(168 - savedTick);
+        WorldSimulation.CreateStandard(loaded).Run(168 - savedTick);
+        Assert.Equal(FoundingMaps.Text(control), FoundingMaps.Text(loaded));
+        Assert.Equal(0UL, Assert.Single(loaded.Events).Tick);
+    }
+
+    [Fact]
+    public void TerrainOnlyWorldsLoadWithoutFounders()
+    {
+        foreach (WorldState world in new[] { World("plain"), SaveFiles.BusyWorld(), WorldFixtures.CreateTinyWorld() })
+        {
+            WorldState loaded = SaveFiles.RoundTrip(world);
+            Assert.Null(loaded.Founding);
+            Assert.Empty(loaded.People);
+            Assert.Equal(FoundingMaps.Text(world), FoundingMaps.Text(loaded));
+        }
+    }
+
+    [Fact]
+    public void LaterStockPositionAndHealthAreKeptBesideTheOpeningFacts()
+    {
+        WorldState loaded = SaveFiles.Load(Edited("noted",
+            "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000,\"grain\":72000,\"tools\":1}",
+            "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":0,\"grain\":71999,\"tools\":2}",
+            "\"id\":3,\"life\":\"alive\",\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000,\"yCm\":5000",
+            "\"id\":3,\"life\":\"alive\",\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":29999,\"yCm\":0",
+            "\"healthPpm\":1000000,\"householdId\":1,\"id\":4", "\"healthPpm\":0,\"householdId\":1,\"id\":4"));
+
+        Assert.Equal([0L, 71_999, 2], loaded.Households[0].Stock.Values);
+        Assert.Equal((29_999L, 0L), (loaded.People[2].XCm, loaded.People[2].YCm));
+        Assert.Equal(0, loaded.People[3].HealthPpm);
+        Assert.Equal([288_000L, 864_000, 12], loaded.Founding!.Event.Facts!.OpeningStock.Values);
+        Assert.Equal([264_000L, 863_999, 13], WorldState.TotalStock(loaded.Households).Values);
+    }
+
+    [Fact]
+    public void LaterTerrainDoesNotMoveTheCamp()
+    {
+        WorldState world = World("river");
+        string chosen = Events(FoundingMaps.Text(world));
+        new WorldSimulation(world, [new RecordingSystem(StepPhase.Commit, "dry", context => context.ReplaceTerrain(
+            FoundingMaps.Row(0, 0, FoundingMaps.Rock, FoundingMaps.Rock, FoundingMaps.Rock)))]).Step();
+
+        WorldState loaded = SaveFiles.RoundTrip(world);
+        Assert.Equal(chosen, Events(FoundingMaps.Text(loaded)));
+        Assert.Equal((0, 0), (loaded.Settlements.Single().Column, loaded.Settlements.Single().Row));
+    }
+
+    // Each row takes a valid save and breaks one rule. Pairs of texts are what to find, exactly once, and its replacement.
+    // "river" and "sea" are at tick 0. "noted" is the river at tick 5 with one ordinary event, number 2.
+    [Theory]
+    // The event itself.
+    [InlineData("noted", "\"subject\":null,\"tick\":5", "\"subject\":null,\"tick\":0")]
+    [InlineData("plain", "\"tick\":1}", "\"tick\":0}")]
+    [InlineData("aged-sea", "\"tick\":0}", "\"tick\":3}")]
+    [InlineData("noted", "\"tick\":0}", "\"tick\":1}")]
+    [InlineData("river", "\"event\":2", "\"event\":1")]
+    [InlineData("river", "\"id\":1,\"kind\":\"settlement-founded\"", "\"id\":2,\"kind\":\"settlement-founded\"", "\"event\":2", "\"event\":3")]
+    [InlineData("river", "\"kind\":\"settlement-founded\"", "\"kind\":\"founding-failed\"")]
+    [InlineData("river", "\"kind\":\"settlement-founded\"", "\"kind\":\"note\"")]
+    [InlineData("river", "\"reason\":\"best-viable-site\"", "\"reason\":\"no-viable-site\"")]
+    [InlineData("river", "\"reason\":\"best-viable-site\"", "\"reason\":null")]
+    [InlineData("river", "\"reason\":\"best-viable-site\",", "")]
+    [InlineData("river", "\"subject\":{\"id\":1,\"type\":\"settlement\"}", "\"subject\":{\"id\":2,\"type\":\"settlement\"}")]
+    [InlineData("river", "\"subject\":{\"id\":1,\"type\":\"settlement\"}", "\"subject\":{\"id\":1,\"type\":\"household\"}")]
+    [InlineData("river", "\"subject\":{\"id\":1,\"type\":\"settlement\"}", "\"subject\":null")]
+    [InlineData("sea", "\"cell\":null", "\"cell\":[0,0]")]
+    // Causes and actors.
+    [InlineData("river", "\"causes\":[]", "\"causes\":[1]")]
+    [InlineData("noted", "\"causes\":[],\"cell\":null", "\"causes\":[2],\"cell\":null")]
+    [InlineData("noted", "\"causes\":[],\"cell\":null", "\"causes\":[3],\"cell\":null")]
+    [InlineData("noted", "\"causes\":[],\"cell\":null", "\"causes\":[0],\"cell\":null")]
+    [InlineData("noted", "\"causes\":[],\"cell\":null", "\"causes\":[1,1],\"cell\":null")]
+    [InlineData("noted", "{\"actors\":[],", "{\"actors\":[{\"id\":49,\"type\":\"person\"}],")]
+    [InlineData("noted", "{\"actors\":[],", "{\"actors\":[{\"id\":2,\"type\":\"person\"},{\"id\":1,\"type\":\"person\"}],")]
+    [InlineData("noted", "{\"actors\":[],", "{\"actors\":[{\"id\":1,\"type\":\"person\"},{\"id\":1,\"type\":\"person\"}],")]
+    [InlineData("river", ",{\"id\":48,\"type\":\"person\"}]", "]")]
+    [InlineData("river", "{\"id\":48,\"type\":\"person\"}]", "{\"id\":49,\"type\":\"person\"}]")]
+    [InlineData("river", "{\"id\":48,\"type\":\"person\"}]", "{\"id\":47,\"type\":\"person\"}]")]
+    [InlineData("river", "[{\"id\":1,\"type\":\"person\"},{\"id\":2,\"type\":\"person\"}", "[{\"id\":2,\"type\":\"person\"},{\"id\":1,\"type\":\"person\"}")]
+    // Cells.
+    [InlineData("river", "\"cell\":[0,0]", "\"cell\":[1,0]")]
+    [InlineData("river", "\"cell\":[0,0]", "\"cell\":[3,0]")]
+    [InlineData("river", "\"cell\":[0,0]", "\"cell\":[0,-1]")]
+    [InlineData("river", "\"cell\":[0,0]", "\"cell\":[0]")]
+    [InlineData("river", "\"cell\":[0,0]", "\"cell\":null")]
+    [InlineData("noted", "\"column\":0,\"foundedTick\"", "\"column\":1,\"foundedTick\"")]
+    [InlineData("noted", "\"column\":0,\"foundedTick\"", "\"column\":3,\"foundedTick\"")]
+    [InlineData("noted", "\"foundedTick\":0", "\"foundedTick\":1")]
+    [InlineData("noted", "\"winner\":{\"column\":0", "\"winner\":{\"column\":2")]
+    // Counts, scores, rank and opening stock.
+    [InlineData("river", "\"eligibleCount\":3", "\"eligibleCount\":2")]
+    [InlineData("river", "\"occupied\":0", "\"occupied\":1")]
+    [InlineData("river", "\"eligibleCount\":3", "\"eligibleCount\":4", "\"occupied\":0", "\"occupied\":-1")]
+    [InlineData("river", "\"ground\":0,\"no-water\"", "\"no-water\"")]
+    [InlineData("river", "\"foundingPpm\":744000", "\"foundingPpm\":744001")]
+    [InlineData("river", "\"foundingPpm\":732000", "\"foundingPpm\":731999")]
+    [InlineData("river", "\"geographyPpm\":680000", "\"geographyPpm\":680001")]
+    [InlineData("river", "\"waterPpm\":1000000,\"woodDistanceCm\":20000", "\"waterPpm\":900000,\"woodDistanceCm\":20000")]
+    [InlineData("river", "\"woodDistanceCm\":20000,\"woodPpm\":1000000", "\"woodDistanceCm\":20000,\"woodPpm\":999999")]
+    [InlineData("river", "\"woodDistanceCm\":20000", "\"woodDistanceCm\":150000")]
+    [InlineData("river", "\"foodPpm\":600000,\"foundingPpm\":732000,\"geographyPpm\":665000", "\"foodPpm\":800000,\"foundingPpm\":780000,\"geographyPpm\":725000")]
+    [InlineData("river", "\"runnerUp\":{\"column\":1", "\"runnerUp\":{\"column\":0")]
+    [InlineData("river", "\"runnerUp\":{\"column\":1", "\"runnerUp\":{\"column\":3")]
+    [InlineData("river", "\"runnerUp\":" + MiddleCandidate, "\"runnerUp\":null")]
+    [InlineData("lone", "\"runnerUp\":null", "\"runnerUp\":" + MiddleCandidate)]
+    [InlineData("sea", "\"winner\":null", "\"winner\":" + MiddleCandidate)]
+    [InlineData("sea", "\"eligibleCount\":0", "\"eligibleCount\":1", "\"water\":6", "\"water\":5")]
+    [InlineData("river", "\"firewood\":288000", "\"firewood\":287999")]
+    [InlineData("river", "\"firewood\":288000", "\"firewood\":-1")]
+    [InlineData("sea", "\"firewood\":0", "\"firewood\":1")]
+    // Links between people.
+    [InlineData("noted", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":2", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":6")]
+    [InlineData("noted", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":2", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":1")]
+    [InlineData("noted", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":2", "\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":null")]
+    [InlineData("noted", "\"id\":3,\"life\":\"alive\",\"motherId\":1", "\"id\":3,\"life\":\"alive\",\"motherId\":3")]
+    [InlineData("noted", "\"id\":3,\"life\":\"alive\",\"motherId\":1", "\"id\":3,\"life\":\"alive\",\"motherId\":49")]
+    [InlineData("noted", "\"id\":3,\"life\":\"alive\",\"motherId\":1", "\"id\":3,\"life\":\"alive\",\"motherId\":4")]
+    [InlineData("noted", "\"id\":3,\"life\":\"alive\",\"motherId\":1", "\"id\":3,\"life\":\"alive\",\"motherId\":2")]
+    [InlineData("noted", "\"id\":1,\"life\":\"alive\",\"motherId\":null", "\"id\":1,\"life\":\"alive\",\"motherId\":3")]
+    [InlineData("noted", "\"householdId\":1,\"id\":3", "\"householdId\":13,\"id\":3")]
+    [InlineData("noted", "\"householdId\":1,\"id\":3", "\"householdId\":2,\"id\":3")]
+    // Values of one person.
+    [InlineData("noted", "\"id\":3,\"life\":\"alive\"", "\"id\":3,\"life\":\"asleep\"")]
+    [InlineData("noted", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\"", "\"motherId\":1,\"partnerId\":null,\"sex\":\"other\"")]
+    [InlineData("noted", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\"", "\"motherId\":1,\"partnerId\":null,\"sex\":\"male\"")]
+    [InlineData("noted", "\"ageAtEntryHours\":63984", "\"ageAtEntryHours\":-1")]
+    [InlineData("noted", "\"ageAtEntryHours\":63984,\"birthplaceId\":null", "\"ageAtEntryHours\":63984,\"birthplaceId\":2")]
+    [InlineData("noted", "\"ageAtEntryHours\":63984,\"birthplaceId\":null,\"enteredTick\":0", "\"ageAtEntryHours\":63984,\"birthplaceId\":null,\"enteredTick\":6")]
+    [InlineData("noted", "\"healthPpm\":1000000,\"householdId\":1,\"id\":3", "\"healthPpm\":1000001,\"householdId\":1,\"id\":3")]
+    [InlineData("noted", "\"healthPpm\":1000000,\"householdId\":1,\"id\":3", "\"healthPpm\":-1,\"householdId\":1,\"id\":3")]
+    [InlineData("river", "\"healthPpm\":1000000,\"householdId\":1,\"id\":3", "\"healthPpm\":999999,\"householdId\":1,\"id\":3")]
+    [InlineData("noted", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":30000")]
+    [InlineData("noted", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":-1")]
+    [InlineData("noted", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000,\"yCm\":5000", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000,\"yCm\":10000")]
+    [InlineData("river", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5001")]
+    // Stock of one household.
+    [InlineData("noted", "\"id\":1,\"settlementId\":1", "\"id\":1,\"settlementId\":2")]
+    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":-1")]
+    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000,", "\"id\":1,\"settlementId\":1,\"stock\":{")]
+    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\"", "\"id\":1,\"settlementId\":1,\"stock\":{\"coal\":0,\"firewood\"")]
+    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\"", "\"id\":1,\"settlementId\":1,\"stock\":{\"coal\"")]
+    [InlineData("river", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":23999")]
+    // Counters, and records that no founding explains.
+    [InlineData("river", "\"person\":49", "\"person\":48")]
+    [InlineData("river", "\"household\":13", "\"household\":12")]
+    [InlineData("river", "\"settlement\":2", "\"settlement\":1")]
+    [InlineData("river", "\"person\":49,", "")]
+    [InlineData("sea", NoRecords, OneSettlement, "\"nextIds\":{\"event\":2}", "\"nextIds\":{\"event\":2,\"settlement\":2}")]
+    [InlineData("plain", NoRecords, OneSettlement, "\"nextIds\":{\"event\":2}", "\"nextIds\":{\"event\":2,\"settlement\":2}")]
+    [InlineData("plain", "\"households\":[],", "")]
+    public void OneBrokenRuleIsRefused(string world, params string[] edits) => Refused(Edited(world, edits));
+
+    [Fact]
+    public void OnlyOneEventStartsAWorld()
+    {
+        foreach (string name in new[] { "river", "sea" })
+        {
+            string note = Events(FoundingMaps.Text(World("plain")))
+                .Replace("\"id\":1", "\"id\":2").Replace("\"tick\":1", "\"tick\":0");
+            foreach (string second in new[] { note, FoundingTests.FailureEvent(0, id: 2) })
+            {
+                Refused(Edited(name, EndOfEvents, "," + second + EndOfEvents, "\"event\":2", "\"event\":3"));
+            }
+        }
+    }
+
+    [Fact]
+    public void RecordsStayInOrderAndMatchTheEvent()
+    {
+        string text = FoundingMaps.Text(World("noted"));
+        string third = PersonRow(text, 3);
+        string fourth = PersonRow(text, 4);
+        string last = PersonRow(text, 48);
+        const string First = "{\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000,\"grain\":72000,\"tools\":1}}";
+        string second = First.Replace("\"id\":1", "\"id\":2");
+
+        Refused(Edited("noted", third + "," + fourth, fourth + "," + third));
+        Refused(Edited("noted", third + "," + fourth, third + "," + third));
+        Refused(Edited("noted", First + "," + second, second + "," + First));
+        Refused(Edited("noted", First + "," + second, First + "," + First));
+        // Someone the event names is gone, then someone it does not name appears.
+        Refused(Edited("noted", "," + last, ""));
+        Refused(Edited("noted", last, last + "," + last.Replace("\"id\":48", "\"id\":49"), "\"person\":49", "\"person\":50"));
+        // Nobody recorded how the camp began.
+        Refused(Edited("noted", Events(text), ""));
+    }
+
+    [Fact]
+    public void TiedCandidatesMustFollowTheDraw()
+    {
+        WorldState world = FoundingMaps.Founded(FoundingMaps.Tied, ticks: 1);
+        int[] order = FoundingMaps.TiedOrder(world.Seed);
+        string text = FoundingMaps.Text(world);
+        Assert.Equal(text, FoundingMaps.Text(SaveFiles.Load(Edited(text))));
+
+        // Everything agrees on the second cell, which has the same score and a higher draw.
+        Refused(Edited(text,
+            $"\"cell\":[{order[0]},0]", $"\"cell\":[{order[1]},0]",
+            $"\"column\":{order[0]},\"foundedTick\"", $"\"column\":{order[1]},\"foundedTick\"",
+            $"\"winner\":{{\"column\":{order[0]}", $"\"winner\":{{\"column\":{order[1]}",
+            $"\"runnerUp\":{{\"column\":{order[1]}", $"\"runnerUp\":{{\"column\":{order[0]}"));
+    }
+
+    [Fact]
+    public void OtherCatalogueIsRefused()
+    {
+        string other = CatalogueTests.Parse(CatalogueTests.Edited("\"tools\": 1", "\"tools\": 2")).Digest;
+        var error = Assert.Throws<SaveException>(() => SaveFiles.Load(Edited("river", Catalogue.Current.Digest, other)));
+        Assert.Equal(SaveErrors.ContentMismatch, error.Code);
+    }
+
+    [Fact]
+    public void RefusedLoadLeavesTheLiveWorldAlone()
+    {
+        using var folder = new TemporaryFolder();
+        string path = folder.File("world.society");
+        byte[] bad = Edited("river", "\"person\":49", "\"person\":48");
+        File.WriteAllBytes(path, bad);
+        WorldState live = World("river");
+        var host = new WorldHost(WorldSimulation.CreateStandard(live));
+        host.TryStep();
+        IWorldView view = host.Current;
+        string before = host.Digest().Root;
+
+        Assert.Equal(SaveErrors.InvalidState, Assert.Throws<SaveException>(() => new SaveSlot(path).Resume()).Code);
+
+        Assert.Equal(before, host.Digest().Root);
+        Assert.Same(view, host.Current);
+        Assert.Equal(bad, File.ReadAllBytes(path));
+        Assert.True(host.TryStep());
+    }
+
+    private static WorldState World(string name) => name switch
+    {
+        "river" => FoundingMaps.Founded(FoundingMaps.SmallRiver),
+        "noted" => FoundingTests.WithNote(FoundingMaps.Founded(FoundingMaps.SmallRiver), 5),
+        "lone" => FoundingMaps.Founded(FoundingMaps.OneSurvivor),
+        "sea" => FoundingMaps.Founded(FoundingMaps.AllSea),
+        "aged-sea" => FoundingMaps.Founded(FoundingMaps.AllSea, ticks: 5),
+        "plain" => FoundingTests.WithNote(new WorldState(42, FoundingMaps.SmallRiver), 1),
+        _ => throw new ArgumentException(name),
+    };
+
+    private static byte[] Edited(string nameOrState, params string[] edits)
+    {
+        string text = nameOrState.StartsWith('{') ? nameOrState : FoundingMaps.Text(World(nameOrState));
+        foreach (string[] edit in edits.Chunk(2))
+        {
+            Assert.True(text.Split(edit[0]).Length == 2, $"'{edit[0]}' must appear once in {text}");
+            text = text.Replace(edit[0], edit[1]);
+        }
+
+        // A slip in an edit would be refused for the wrong reason.
+        using JsonDocument parsed = JsonDocument.Parse(text);
+        return SaveContainer.Pack(Encoding.UTF8.GetBytes(text));
+    }
+
+    private static string PersonRow(string text, int id) =>
+        Regex.Match(text, $$"""\{"ageAtEntryHours":[^}]*"id":{{id}},"life"[^}]*\}""").Value;
+
+    private static string Events(string text)
+    {
+        int start = text.IndexOf("\"events\":[", StringComparison.Ordinal) + "\"events\":[".Length;
+        return text[start..text.IndexOf(EndOfEvents, StringComparison.Ordinal)];
+    }
+
+    private static void Refused(byte[] file)
+    {
+        Exception? error = Record.Exception(() => SaveFiles.Load(file));
+        Assert.True(error is SaveException { Code: SaveErrors.InvalidState }, $"Expected invalid-state but got: {error?.Message ?? "a loaded world"}");
+    }
+}

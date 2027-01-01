@@ -7,9 +7,10 @@ namespace Society.Tests;
 public class CanonicalStateTests
 {
     // Computed with sha256sum from the hand-written fixture, not by the encoder.
-    private const string Root = "5596125d569951b893695b8580738c20c8ec5627275dd834f3c61bc056d9016b";
-    private const string Core = "fae054ea441416edf0a93fd8655722ab20f122fb475a9c50db133da1dd23c546";
-    private const string History = "c2ac9d5cf82fd318b9e3509dcd7e5f4832cf57c0d1a3966f3e0ec12ffd580702";
+    private const string Root = "67b678aa7833dd6622087a4943715b24b20a1bd474d8993ce5da7ac4521baf8f";
+    private const string Core = "7ea192e87f1b94851046750561228e85a8f81e6f50863a8e80a8e042adbfe4e2";
+    private const string History = "fbf3277138db0d8d743f5b6d5d4708ff72f4b3b7bfb715ec953b6b5b9705f5ae";
+    private const string Settlements = "00edb918461d8e7933a94944f553d262429bf454b5328c95461521905b8a7a61";
     private const string Terrain = "a8ef41a9c94aabac11da60dc5a03caeb64da38942a1cd6debb5f4bc5caf3dddb";
 
     private static readonly PendingCommand Later = new(6, 3, "test-command", default);
@@ -30,8 +31,8 @@ public class CanonicalStateTests
 
         Assert.Equal(2UL, digests.Tick);
         Assert.Equal(Root, digests.Root);
-        Assert.Equal(["core", "history", "terrain"], digests.Subsystems.Select(s => s.Key));
-        Assert.Equal([Core, History, Terrain], digests.Subsystems.Select(s => s.Value));
+        Assert.Equal(["core", "history", "settlements", "terrain"], digests.Subsystems.Select(s => s.Key));
+        Assert.Equal([Core, History, Settlements, Terrain], digests.Subsystems.Select(s => s.Value));
     }
 
     [Fact]

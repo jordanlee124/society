@@ -149,6 +149,55 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="Settlement" type="VBoxContainer" parent="Layout/Body/Side/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Separator" type="HSeparator" parent="Layout/Body/Side/Column/Settlement"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Layout/Body/Side/Column/Settlement"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Settlement"
+
+[node name="FoundingOutcome" type="Label" parent="Layout/Body/Side/Column/Settlement"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Facts" type="HBoxContainer" parent="Layout/Body/Side/Column/Settlement"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="FoundingNames" type="Label" parent="Layout/Body/Side/Column/Settlement/Facts"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.75)
+layout_mode = 2
+
+[node name="FoundingValues" type="Label" parent="Layout/Body/Side/Column/Settlement/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="EvidenceTitle" type="Label" parent="Layout/Body/Side/Column/Settlement"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Evidence" type="HBoxContainer" parent="Layout/Body/Side/Column/Settlement"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="EvidenceNames" type="Label" parent="Layout/Body/Side/Column/Settlement/Evidence"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.75)
+layout_mode = 2
+
+[node name="EvidenceValues" type="Label" parent="Layout/Body/Side/Column/Settlement/Evidence"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="Separator" type="HSeparator" parent="Layout/Body/Side/Column"]
 layout_mode = 2
 
