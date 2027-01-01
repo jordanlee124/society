@@ -104,6 +104,7 @@ public partial class FoundingCheck : Node
     private async Task CheckFounded(Vector2 mapSize)
     {
         FoundingView founding = View.Founding!;
+        GD.Print($"founded root={_main.Host.Digest().Root}");
         Expect("a camp starts paused at tick 0", (0UL, true), (View.Tick, _main.Host.IsPaused));
         Expect("people and households", (48, 12), (founding.People.Count, founding.Households.Count));
         string[] lines = Panel.Split('\n');

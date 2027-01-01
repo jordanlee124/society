@@ -175,11 +175,17 @@ public class FoundingSaveTests
     [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\"", "\"id\":1,\"settlementId\":1,\"stock\":{\"coal\":0,\"firewood\"")]
     [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\"", "\"id\":1,\"settlementId\":1,\"stock\":{\"coal\"")]
     [InlineData("river", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":23999")]
+    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":9223372036854775807")]
+    // Values that only fail later, when a total or an age is worked out.
+    [InlineData("noted", "\"clock\":5", "\"clock\":18446744073709551615")]
+    [InlineData("sea", "\"occupied\":0", "\"occupied\":1", "\"water\":6", "\"water\":5")]
     // Counters, and records that no founding explains.
     [InlineData("river", "\"person\":49", "\"person\":48")]
     [InlineData("river", "\"household\":13", "\"household\":12")]
     [InlineData("river", "\"settlement\":2", "\"settlement\":1")]
     [InlineData("river", "\"person\":49,", "")]
+    [InlineData("river", "\"person\":49", "\"person\":1000")]
+    [InlineData("sea", "\"nextIds\":{\"event\":2}", "\"nextIds\":{\"event\":2,\"person\":49}")]
     [InlineData("sea", NoRecords, OneSettlement, "\"nextIds\":{\"event\":2}", "\"nextIds\":{\"event\":2,\"settlement\":2}")]
     [InlineData("plain", NoRecords, OneSettlement, "\"nextIds\":{\"event\":2}", "\"nextIds\":{\"event\":2,\"settlement\":2}")]
     [InlineData("plain", "\"households\":[],", "")]

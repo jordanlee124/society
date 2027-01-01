@@ -102,7 +102,7 @@ internal static class SettlementReader
     /// </summary>
     public static void CheckFounding(
         HistoryEvent? founding, ImmutableArray<Settlement> settlements, ImmutableArray<Household> households,
-        ImmutableArray<Person> people, ulong seed, int width, int height, ulong clock)
+        ImmutableArray<Person> people, IReadOnlyDictionary<string, ulong> nextIds, ulong seed, int width, int height, ulong clock)
     {
         if (founding is null)
         {
@@ -127,6 +127,11 @@ internal static class SettlementReader
         Require(facts.OpeningStock.SequenceEqual(start.Facts!.OpeningStock), "the opening stock does not match the catalogue");
         Require(settlements.SequenceEqual(expected.Settlements), "the settlement does not match the founding event");
 
+        // Nothing else has run at tick 0, so an attempt alone explains every ID.
+        Require(clock > 0 || new[] { EntityTypes.Settlement, EntityTypes.Household, EntityTypes.Person, EntityTypes.Event }
+            .All(type => nextIds.GetValueOrDefault(type, 1UL) == issued.GetValueOrDefault(type) + 1),
+            "the next IDs at tick 0 do not match the founding");
+
         Require(households.Length == expected.Households.Length, $"expected {expected.Households.Length} households");
         for (int i = 0; i < households.Length; i++)
         {
@@ -147,6 +152,13 @@ internal static class SettlementReader
                 HealthPpm = person.HealthPpm, XCm = person.XCm, YCm = person.YCm,
             }), $"person {person.Id} does not match the founding roster");
         }
+
+        // Both throw on overflow, so that no reader of a loaded world has to.
+        WorldState.TotalStock(households);
+        foreach (Person person in people)
+        {
+            person.AgeHoursAt(clock);
+        }
     }
 
     private static void CheckSurvey(FoundingFacts facts, SiteRules rules, ulong seed, int width, int height)
@@ -154,6 +166,7 @@ internal static class SettlementReader
         Require(facts.EligibleCount >= 0
             && facts.EligibleCount + facts.Rejected.Values.Sum(count => (long)count) == (long)width * height,
             "eligible and rejected cells must cover the map");
+        Require(facts.Rejected[SiteRejections.Occupied] == 0, "no camp can exist before the first");
         Require(facts.Winner is not null == facts.EligibleCount > 0, "a winner needs an eligible cell");
         Require(facts.RunnerUp is not null == facts.EligibleCount > 1, "a runner-up needs a second eligible cell");
         foreach (FoundingCandidate? candidate in new[] { facts.Winner, facts.RunnerUp })

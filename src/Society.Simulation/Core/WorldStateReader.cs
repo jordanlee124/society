@@ -178,7 +178,7 @@ internal static class WorldStateReader
         var (settlements, households, people) = SettlementReader.ReadRecords(ref reader, width, height);
         reader.Section("settlements");
         HistoryEvent? founding = events.Count > 0 && FoundingEvents.IsReserved(events[0].Kind) ? events[0] : null;
-        SettlementReader.CheckFounding(founding, settlements, households, people, seed, width, height, clock);
+        SettlementReader.CheckFounding(founding, settlements, households, people, nextIds, seed, width, height, clock);
         RequireIssued(EntityTypes.Settlement, settlements.Length);
         RequireIssued(EntityTypes.Household, households.Length);
         RequireIssued(EntityTypes.Person, people.Length);
