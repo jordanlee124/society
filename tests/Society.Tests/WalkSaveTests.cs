@@ -51,17 +51,20 @@ public class WalkSaveTests
             WalkMaps.Once(Camp + 1, (1, 7), (2, 7), (5, 7), (6, 7)));
         fading.Run(48);
         rising.Run(10);
-        foreach (var (simulation, wear, planned, morning, seconds) in new[]
+        foreach (var (simulation, wear, planned, morning, seconds, evening) in new[]
         {
-            (fading, "2-3:8p", 55UL, "2-3:8p", 62), (rising, "2-3:8", 31UL, "2-3:6", 72),
+            (fading, "2-3:8p", 55UL, "2-3:8p", 62, "2-3:10p"), (rising, "2-3:8", 31UL, "2-3:6", 72, "2-3:8"),
         })
         {
             WorldState loaded = SaveFiles.RoundTrip(simulation.World);
             Assert.Equal(wear, WalkMaps.Wear(loaded));
             // The next plan depends on the flag.
-            new WorldSimulation(loaded, [new WalkingSystem((tick, _, _) => new MorningOrders([new WalkOrder(1, tick)], Camp + 1))])
-                .Run(planned - loaded.Tick);
+            var next = new WorldSimulation(loaded, [new WalkingSystem((tick, _, _) => new MorningOrders([new WalkOrder(1, tick)], Camp + 1))]);
+            next.Run(planned - loaded.Tick);
             Assert.Equal((morning, seconds), (WalkMaps.Wear(loaded), loaded.Transport.Walkers.Single().EdgeSeconds.Single()));
+            // Below 12, more traffic neither closes a path nor opens one.
+            next.Run(3);
+            Assert.Equal(evening, WalkMaps.Wear(loaded));
         }
     }
 
