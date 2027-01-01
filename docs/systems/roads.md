@@ -4,6 +4,8 @@
 
 Derive roads from actual journeys. Founders must be able to walk over suitable open land before a path exists.
 
+Use the [P2.4 walking contract](../walking.md) for the first camp, route costs, fords, path wear, area queries and replay. The rules below also cover later transport phases.
+
 ## Movement and wear
 
 - Find a passable route using distance, slope, terrain, clearance, crossings and existing improvements. Keep walking, carts and later boats distinct. Never let a finite cost turn impassable water into a road.
