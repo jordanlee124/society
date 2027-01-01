@@ -180,8 +180,24 @@ public class WalkSaveTests
             string[] further = ["\"cells\":[2,3,4]", "\"cells\":[2,3,4,5]", "\"edgeSeconds\":[72,72]", "\"edgeSeconds\":[72,72,192]"];
             AssertLoads(legal, Edited(FoundingMaps.Text(simulation.World), further));
             string worn = "\"wear\":[{\"active\":false,\"highCell\":5,\"lowCell\":4,\"passes\":3}]";
-            AssertLoads(legal, Edited(FoundingMaps.Text(simulation.World), "\"wear\":[]", worn));
+            // Ground is bare until the first walk, so old wear needs a later day.
+            AssertLoads(false, Edited(FoundingMaps.Text(simulation.World), "\"wear\":[]", worn));
+            simulation.Run(15 * 24);
+            AssertLoads(legal, Edited(FoundingMaps.Text(simulation.World), "\"wear\":[]", worn), 7 + 15 * 24);
         }
+    }
+
+    [Theory]
+    [InlineData("\"wear\":[{\"active\":true,\"highCell\":3,\"lowCell\":2,\"passes\":12}]", true)]
+    [InlineData("\"wear\":[{\"active\":false,\"highCell\":3,\"lowCell\":2,\"passes\":11}]", false)]
+    [InlineData("\"wear\":[]", false)]
+    public void WearHoldsAtLeastTodaysPasses(string wear, bool legal)
+    {
+        WorldSimulation simulation = WalkMaps.Simulation(WalkMaps.Trail(1),
+            WalkMaps.Once(Camp + 1, (1, 7), (2, 7), (5, 7), (6, 7), (9, 7), (10, 7)));
+        simulation.Run(9);
+        AssertLoads(legal, Edited(FoundingMaps.Text(simulation.World),
+            "\"wear\":[{\"active\":true,\"highCell\":3,\"lowCell\":2,\"passes\":12}]", wear), 9);
     }
 
     [Fact]
@@ -245,11 +261,11 @@ public class WalkSaveTests
         return SaveContainer.Pack(Encoding.UTF8.GetBytes(text));
     }
 
-    private static void AssertLoads(bool legal, byte[] file)
+    private static void AssertLoads(bool legal, byte[] file, ulong tick = 7)
     {
         if (legal)
         {
-            Assert.Equal(7UL, SaveFiles.Load(file).Tick);
+            Assert.Equal(tick, SaveFiles.Load(file).Tick);
         }
         else
         {

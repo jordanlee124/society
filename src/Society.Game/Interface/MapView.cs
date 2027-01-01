@@ -30,7 +30,9 @@ public partial class MapView : CanvasLayer
     private Label _names = null!;
     private Label _values = null!;
     private Control _settlement = null!;
-    private FoundingView? _shownFounding;
+    private IWorldView? _foundingView;
+    private (HistoryEvent? Event, IReadOnlyList<Household>? Households, int Residents)? _shownFounding;
+    private ulong[] _shownWalkers = [];
     private VBoxContainer _legend = null!;
     private Control _notice = null!;
     private Label _noticeText = null!;
@@ -177,7 +179,8 @@ public partial class MapView : CanvasLayer
             case Key.Space when !key.Echo:
                 TogglePause();
                 break;
-            case Key.Period:
+            // Holding the key must not run past the hour that a watch stops at.
+            case Key.Period when !key.Echo || _host is { Watching: null, Stop: null }:
                 Step();
                 break;
             case Key.F5 when !key.Echo:
@@ -297,7 +300,7 @@ public partial class MapView : CanvasLayer
 
         ShowSelection(view);
         ShowWatch(view);
-        ShowFounding(view.Founding);
+        ShowFounding(view);
     }
 
     private void ShowSelection(IWorldView view)
@@ -329,14 +332,31 @@ public partial class MapView : CanvasLayer
         _hint.Text = isEmpty ? "Click the map to inspect a cell, a camp or a person." : text.Sentence;
         _hint.Visible = _hint.Text.Length > 0;
         ShowRows(_names, _values, text.Rows);
+        ShowWalkers(text.Walkers);
+    }
+
+    private void ShowWalkers(IReadOnlyList<(ulong Id, string Label)> walkers)
+    {
+        _walkers.Visible = walkers.Count > 0;
+        if (walkers.Select(w => w.Id).SequenceEqual(_shownWalkers))
+        {
+            // Keeping the buttons lets a click finish after the hour has changed.
+            foreach ((Node child, (_, string label)) in _walkers.GetChildren().Zip(walkers))
+            {
+                ((Button)child).Text = label;
+            }
+
+            return;
+        }
+
+        _shownWalkers = [.. walkers.Select(w => w.Id)];
         foreach (Node child in _walkers.GetChildren())
         {
             _walkers.RemoveChild(child);
             child.QueueFree();
         }
 
-        _walkers.Visible = text.Walkers.Count > 0;
-        foreach ((ulong walker, string label) in text.Walkers)
+        foreach ((ulong walker, string label) in walkers)
         {
             var button = new Button
             {
@@ -377,23 +397,31 @@ public partial class MapView : CanvasLayer
     private static IReadOnlyList<CampRow> Camps(IWorldView view) =>
         view.CampsIn(BoundsCm.OfCells(0, 0, view.WidthCells, view.HeightCells));
 
-    // A view is new every tick, but equal to the last while it holds the same event and lists. That comparison
-    // does not read the lists, so the sums over them run only after a change.
-    private void ShowFounding(FoundingView? founding)
+    // Reads the view once a tick, and the household stocks only after one of them changes. People are counted by the
+    // camp, so that their daily walks cost nothing here.
+    private void ShowFounding(IWorldView view)
     {
-        if (Equals(founding, _shownFounding))
+        if (ReferenceEquals(view, _foundingView))
         {
             return;
         }
 
-        _shownFounding = founding;
+        _foundingView = view;
+        FoundingView? founding = view.Founding;
+        var shown = (founding?.Event, founding?.Households, Camps(view).Sum(camp => camp.Residents));
+        if (Equals(shown, _shownFounding))
+        {
+            return;
+        }
+
+        _shownFounding = shown;
         _settlement.Visible = founding is not null;
         if (founding is null)
         {
             return;
         }
 
-        FoundingText text = FoundingReadout.Describe(founding);
+        FoundingText text = FoundingReadout.Describe(founding, shown.Item3);
         GetNode<Label>("%FoundingOutcome").Text = text.Outcome;
         ShowRows(GetNode<Label>("%FoundingNames"), GetNode<Label>("%FoundingValues"), text.Facts);
         GetNode<Label>("%EvidenceTitle").Text = text.EvidenceTitle;

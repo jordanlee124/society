@@ -132,7 +132,7 @@ public sealed class WalkGraph
             {
                 int column = cell % _width + x;
                 int next = cell + y * _width + x;
-                if (column < 0 || column >= _width
+                if (column < 0 || column >= _width || next < 0 || next >= _walkSeconds.Length
                     || EdgeSeconds(cell, next, isPath(Math.Min(cell, next), Math.Max(cell, next)), rules) is not { } edge)
                 {
                     continue;

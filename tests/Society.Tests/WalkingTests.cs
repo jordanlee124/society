@@ -245,6 +245,7 @@ public class WalkingTests
         Assert.StartsWith("7 7 assigned\n3 outbound ", After(p => p with { AgeAtEntryHours = p.Id == 3 ? Eighteen - 7 : Eighteen - 8 }));
         Assert.Equal(2, After(p => p with { AgeAtEntryHours = p.Id == 3 ? Eighteen - 7 : Eighteen - 8 }).Split('\n').Length);
         Assert.Equal([5UL, 6UL], Sent(p => p.Id < 5 ? p with { Life = "dead" } : p));
+        Assert.Equal([2UL, 5UL], Sent(p => p.Id == 1 ? p with { XCm = p.XCm + 10_000 } : p));
         Assert.Equal([9UL, 48UL], Sent(p => p with { AgeAtEntryHours = p.Id is 9 or 48 ? Eighteen : 0 }));
 
         string After(Func<Person, Person> change) => WalkMaps.Describe(Morning(change));

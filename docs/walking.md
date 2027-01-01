@@ -23,6 +23,8 @@ Keep the P2.1 founding record available for inspection. The renderer should neve
 | `WalksThrough(boundsCm, afterId, limit)` | Page of people who moved during the last completed hour and whose timed polyline intersects the rectangle, even if both endpoints are outside |
 | `TryPerson(id)` | Current person, home camp, activity, destination, remaining route and time breakdown, or absent |
 | `CampsIn(boundsCm)` | Camp IDs, positions and resident counts, including residents away on errands |
+| `WearIn(boundsCm)` | Worn edges crossing the rectangle with their passes, and whether each is a path |
+| `Dispatch` | Today's dispatch tick, outcome and walker IDs |
 
 Use signed 64-bit centimetres and half-open bounds `[left,right) × [top,bottom)` clipped to the map. Empty bounds return nothing. Return each ID once per query, ascending, strictly after the cursor (0 to start). Page size is 1–256. Return the last delivered ID as the next cursor only if more exist. Finish paging on that same view. Person rows include ID, household ID, position and activity. Walk rows include ID and [timed waypoints](view-contract.md#p24-and-p42-motion).
 

@@ -80,7 +80,7 @@ internal static class TransportReader
         Require(transport.DispatchTick == due, $"the dispatch tick must be {due?.ToString() ?? "null"} at tick {clock}");
         Require((transport.Outcome == WalkOutcomes.Pending) == (due is null), $"'{transport.Outcome}' cannot be the outcome at tick {clock}");
         Require((transport.Outcome == WalkOutcomes.Assigned) == !transport.Walkers.IsEmpty, "only an assigned dispatch has walkers");
-        Require(!settlements.IsEmpty || transport.Wear.IsEmpty, "nobody could have worn a path");
+        Require((!settlements.IsEmpty && clock > (ulong)rules.StartHour) || transport.Wear.IsEmpty, "nobody can have worn the ground yet");
 
         WalkGraph graph = WalkGraph.Of(terrain);
         CheckWear(transport.Wear, graph, rules);
@@ -105,6 +105,47 @@ internal static class TransportReader
 
         // People are in ID order, so a walker who was not met is repeated, out of order or nobody.
         Require(next == transport.Walkers.Length, "walkers must be different people in ID order");
+        CheckTraffic(transport, rules);
+    }
+
+    /// <summary>Wear fades only at midnight, so every edge still shows at least the passes of today's trips.</summary>
+    private static void CheckTraffic(Transport transport, WalkingRules rules)
+    {
+        var today = new Dictionary<(int Low, int High), int>();
+        foreach (Walker walker in transport.Walkers)
+        {
+            int edges = walker.EdgeSeconds.Length;
+            int walkedOut = walker.Stage switch
+            {
+                WalkStages.Waiting => 0,
+                WalkStages.Outbound => walker.EdgeIndex.GetValueOrDefault(),
+                _ => edges,
+            };
+            // The way back starts at the last edge.
+            int firstWalkedBack = walker.Stage switch
+            {
+                WalkStages.Return => walker.EdgeIndex.GetValueOrDefault() + 1,
+                WalkStages.Done => 0,
+                _ => edges,
+            };
+            for (int i = 0; i < edges; i++)
+            {
+                int passes = (i < walkedOut ? 1 : 0) + (i >= firstWalkedBack ? 1 : 0);
+                if (passes > 0)
+                {
+                    (int a, int b) = (walker.Cells[i], walker.Cells[i + 1]);
+                    (int, int) edge = (Math.Min(a, b), Math.Max(a, b));
+                    today[edge] = today.GetValueOrDefault(edge) + passes;
+                }
+            }
+        }
+
+        Dictionary<(int, int), int> worn = transport.Wear.ToDictionary(w => (w.LowCell, w.HighCell), w => w.Passes);
+        foreach (var (edge, passes) in today)
+        {
+            Require(worn.GetValueOrDefault(edge) >= Math.Min(passes, rules.WearCap),
+                $"the wear between cells {edge.Low} and {edge.High} is below today's {passes} passes");
+        }
     }
 
     private static void CheckWear(ImmutableArray<Wear> wear, WalkGraph graph, WalkingRules rules)

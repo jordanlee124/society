@@ -16,7 +16,7 @@ Requires Phase 1. Keep task IDs stable. Implement in the order below. Every task
 
 - [ ] **P2.4 — Walking, paths and first visible camp** (after P2.1)
   - Follow the [walking contract](../walking.md) for two daily woodland surveys, fords, time budgets, path wear and saves. Show [within-hour routes](../view-contract.md). P2.2 replaces the surveys with subsistence work. Until then leave goods untouched.
-  - **Verify** — Compare used and unused paths, blocked access and a resumed journey. Demonstrate the [camp and walkers](../view-contract.md#p24-first-camp) in a rendered window before integrating subsistence.
+  - **Verify** — Compare used and unused paths, blocked access and a resumed journey. Demonstrate the [camp and walkers](../view-contract.md#p24-first-camp) in a rendered window before integrating subsistence. The automated tests cover the [evidence list](../walking.md#evidence-before-p22), and the cross-platform comparison continues trips saved part-way. `Checks/WalkCheck.tscn` follows the seed 7 walkers in a rendered Linux window until the first path forms at tick 106. The Windows window is still to be tested.
 
 - [ ] **P2.2 — Food, fuel and seasons** (after P2.4)
   - Extend household stock. Implement gathering, fishing, planting, harvests, logging, reserves, meals and seasonal variation. Deduct actual travel and waiting before crediting work. Define the [relevant values](../phase-2-balance.md) first.

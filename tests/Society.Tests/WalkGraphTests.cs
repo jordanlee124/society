@@ -288,7 +288,7 @@ public class WalkGraphTests
         }
 
         // One edge in four is a path. The graph may also ask about a pair that reaches past the map.
-        bool IsPath(int low, int high) => low >= 0 && KeyedRandom.Draw(seed, 3, (ulong)low, 7, (ulong)high, 0) % 4 == 0;
+        bool IsPath(int low, int high) => KeyedRandom.Draw(seed, 3, (ulong)low, 7, (ulong)high, 0) % 4 == 0;
     }
 
     [Fact]

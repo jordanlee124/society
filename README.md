@@ -28,23 +28,27 @@ dotnet run --project src/Society.Headless --no-build -- --seed 42 --width 512 --
 dotnet run --project src/Society.Headless --no-build -- --seed 42 --ticks 23 --save artifacts/region.society  # the folder must exist
 dotnet run --project src/Society.Headless --no-build -- --load artifacts/region.society --ticks 168
 dotnet run --project src/Society.Headless --no-build -- --scenario founders --seed 16 --founding
+dotnet run --project src/Society.Headless --no-build -- --scenario founders --seed 7 --ticks 8 --person 1  # follow a walker
 godot --headless --path src/Society.Game --import        # once per fresh checkout
 godot --headless --path src/Society.Game --quit-after 3  # load the main scene and exit
 godot --path src/Society.Game                            # open the game window
 godot --path src/Society.Game res://Checks/MapCheck.tscn -- --out "$PWD/artifacts/map"  # drive the map and save captures
 godot --path src/Society.Game res://Checks/RiverCheck.tscn -- --seed 42 --out "$PWD/artifacts/rivers"  # check river widths and styles
 godot --path src/Society.Game res://Checks/SaveCheck.tscn -- --load "$PWD/artifacts/region.society" --out "$PWD/artifacts/save"  # load, inspect and save in the window
-godot --path src/Society.Game -- --scenario founders --seed 16  # start with a founding group
+godot --path src/Society.Game -- --scenario founders --seed 16  # start on another region
 godot --path src/Society.Game res://Checks/FoundingCheck.tscn -- --out "$PWD/artifacts/founding"  # check the settlement panel
+godot --path src/Society.Game res://Checks/WalkCheck.tscn -- --seed 7 --out "$PWD/artifacts/walk"  # follow the walkers until a path forms
 ```
 
 The runner prints a root digest and one per subsystem at each checkpoint. Add `--dump DIR` to keep the canonical state, then `--compare LEFT RIGHT` to list the fields that differ between two dumps. The first line summarises the generated terrain. Use `--coast off` for an inland region without sea. A cell query prints its terrain, then site data such as slope, river flow in the average year and in the dry season, walking time, distance to reliable and seasonal water, crossing, navigability, settlement score and any deposit. Query a cell of the shared fixture with `--fixture tiny --cell 1,0` or `--fixture tiny --at-cm 9999,0`.
 
 `--save FILE` writes the final tick and `--load FILE` continues from one, up to an absolute `--ticks` target. A refused save prints a stable code, what to do about it and any usable backup, then exits with 2. The [save contract](docs/save-contract.md) lists the codes.
 
-`--scenario founders` starts with a group that surveys the map and camps at the best viable site, or records why there is none. It takes the same land options in the runner and the game. `--founding` prints the choice, its evidence and the current totals, and also works after `--load`. Saves from before P2.1 are refused with `unsupported-schema`.
+`--scenario founders` starts with a group that surveys the map and camps at the best viable site, or records why there is none. It takes the same land options in the runner and the game. `--founding` prints the choice, its evidence and the current totals, and also works after `--load`. Saves from before P2.4 are refused with `unsupported-schema`.
 
-A new game opens the runner's default region. Save (F5) and Load (F9) use one slot, `saves/world.society` in Godot's user data folder, with the save before it kept as `world.society.bak`. A save that needs another build or program is set aside as `world.society.other-build-1` before it would be replaced. In the game, drag or use the arrow keys to pan, scroll to zoom and click a cell to inspect it. Space pauses and a full stop steps one hour. The map, river, save and founding checks need a window. On a machine without a display, run them under `xvfb-run -a -s "-screen 0 1920x1200x24"`.
+Two adults walk from the camp to the nearest woodland each day, and repeated walks wear in a path. `--person ID` prints where someone is, their route and how much of the day the trip takes. See the [walking contract](docs/walking.md).
+
+A new game starts with founders on the runner's default region. `--scenario terrain` opens bare land, which is still the runner's default. Zoom in to see the camp and its walkers, and click one to inspect it. **Watch survey** pauses at the next walk and offers a slow replay. Save (F5) and Load (F9) use one slot, `saves/world.society` in Godot's user data folder, with the save before it kept as `world.society.bak`. A save that needs another build or program is set aside as `world.society.other-build-1` before it would be replaced. In the game, drag or use the arrow keys to pan, scroll to zoom and click a cell to inspect it. Space pauses and a full stop steps one hour. The checks need a window. On a machine without a display, run them under `xvfb-run -a -s "-screen 0 1920x1200x24"`.
 
 Build before launching Godot, because it loads the compiled C# assembly. These commands are verified on Linux x64. Godot is untested on Windows.
 
