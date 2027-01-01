@@ -2,7 +2,7 @@
 
 [Phase 2](phases/02-settlements.md) · [Balance and roster](phase-2-balance.md) · [Simulation rules](simulation-contract.md) · [Save contract](save-contract.md)
 
-P2.1 answers one question. Given a surveyed region and one arriving group, where can they make camp, and why? This is a specification for the first Phase 2 implementation. Phase 1 on `b890234` implements terrain, site data and saves.
+P2.1 answers one question. Given a surveyed region and one arriving group, where can they make camp, and why? P2.1 implements this specification on the terrain, site data and saves of Phase 1.
 
 ## When the world starts
 
@@ -47,7 +47,7 @@ Use [typed IDs, units and canonical JSON](simulation-contract.md). Add a root su
 | Household | `id, settlementId, stock`. One owner per inventory, physically at camp. Use a stock object keyed by good with integer quantities, including zero. Membership follows the person links. |
 | Person | `ageAtEntryHours, birthplaceId, enteredTick, fatherId, healthPpm, householdId, id, life, motherId, partnerId, sex, xCm, yCm`. Birthplace refers to a settlement. Founders have null birthplace (outside this world), entry tick 0, health 1,000,000 and life `alive`. Use `female` and `male` for the initial roster. Parent and partner IDs refer to people. |
 
-Issue settlement ID 1, then household IDs in roster order and person IDs in row and column order, each from its own counter. Use types `settlement`, `household`, `person` and `event`. Resolve links after assigning IDs. Age at T is `ageAtEntryHours + (T - enteredTick)` with checked arithmetic. Divide by 8,760 for completed years. This supports people born before the epoch without negative world ticks. A future newborn enters at age zero. Preserve family links when someone dies. Derive resident counts, household members, ages and stock totals on demand.
+Issue settlement ID 1, then household IDs in roster order and person IDs in row and column order, each from its own counter. Use types `settlement`, `household`, `person` and `event`. Resolve links after assigning IDs. Age at T is `ageAtEntryHours + (T - enteredTick)` with checked arithmetic. Divide by 8,760 for completed years. This supports people born before the epoch without negative world ticks. A future newborn enters at age zero. Founders keep their household, sex and family links throughout P2.1. Preserve family links when someone dies. Derive resident counts, household members, ages and stock totals on demand.
 
 ## Founding evidence
 
@@ -64,5 +64,5 @@ P2.1 raises schema 3 → 4 for records and rules 3 → 4 for initialisation, sco
 
 - Permit tick 0 only for the first history entry with ID 1 and one of the two founding kinds above. Reserve these kinds for initialisation. All other events still require ticks from 1 through the saved clock in nondecreasing order. A tick-zero world still has command cursor 0. Never run a periodic handler to record a start.
 - Validate all links after decoding. Check unique positive IDs, next counters above issued IDs, position bounds, known units and keys, nonnegative stock, valid ages and health, reciprocal partner links, older distinct parents and acyclic ancestry. Reject missing actors, forward causes, out-of-bounds cells or mismatched settlement, event and roster. Empty terrain-only starts have no founding event.
-- Rejection counts plus eligible count must cover the map. Check rank order, scores and evidence shape from the recorded inputs. Require a winner exactly when eligible count is positive and a runner-up exactly when it exceeds one. Check opening quantities and initial positions against the roster at tick 0. Preserve historical values on later loads. Never reselect a site from later terrain or reset current stock to opening stock. Reject inconsistent state before replacing the live host.
+- Rejection counts plus eligible count must cover the map. Check rank order, scores and evidence shape from the recorded inputs. Require a winner exactly when eligible count is positive and a runner-up exactly when it exceeds one. Check opening quantities and initial positions against the roster at tick 0. Preserve historical values on later loads. At tick 0 also survey the saved terrain again and require the same counts, winner and runner-up, including eligibility, scores and forest distances. Never generate that terrain from the seed. From tick 1 the evidence is history and stands whatever the land becomes. Never reselect a site from later terrain or reset current stock to opening stock. Reject inconsistent state before replacing the live host.
 - Update the hand-authored canonical fixture, version assertions, affected digests and rejection cases with the reason for each change. Keep the existing replay probe and its published draw and accumulator values. Include the new subsystem in comparison and diagnostics.

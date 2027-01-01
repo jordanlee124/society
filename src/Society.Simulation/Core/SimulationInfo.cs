@@ -7,6 +7,7 @@ public static class SimulationInfo
     /// Bump, with a documented reason, whenever a change affects replay. Version 2 is P1.4: the same seed now
     /// generates eroded land with lakes, rivers, soil, biomes and deposits. Version 3 makes rivers depend on
     /// climate, which also changes fertility and biomes beside them and turns lakes that cannot stay full to salt pans.
+    /// Version 4 is P2.1: a founders start surveys the map, breaks ties and creates the first camp.
     /// </summary>
-    public static int RulesVersion => 3;
+    public static int RulesVersion => 4;
 }

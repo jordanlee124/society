@@ -7,8 +7,8 @@ public sealed record StateDigests(
 /// <summary>Encodes a world as canonical state v1 for comparison and save verification.</summary>
 public static class CanonicalState
 {
-    /// <summary>Digest of the empty object, used until versioned definitions exist.</summary>
-    public static string ContentDigest { get; } = CanonicalWriter.Digest("{}"u8);
+    /// <summary>Digest of the definitions that this build plays by.</summary>
+    public static string ContentDigest => Catalogue.Current.Digest;
 
     public static byte[] Encode(WorldState world) => EncodeRoot(EncodeSubsystems(world));
 
@@ -28,6 +28,7 @@ public static class CanonicalState
         [
             ("core", EncodeCore(world)),
             ("history", EncodeHistory(world)),
+            ("settlements", EncodeSettlements(world)),
             ("terrain", EncodeTerrain(world.Terrain)),
         ];
     }
@@ -100,11 +101,137 @@ public static class CanonicalState
         var writer = new CanonicalWriter().BeginObject().Key("events").BeginArray();
         foreach (HistoryEvent entry in world.Events)
         {
-            writer.BeginObject()
+            writer.BeginObject().Key("actors").BeginArray();
+            foreach (EntityRef actor in entry.Actors)
+            {
+                writer.Reference(actor);
+            }
+
+            writer.EndArray().Key("causes").BeginArray();
+            foreach (ulong cause in entry.Causes)
+            {
+                writer.Number(cause);
+            }
+
+            writer.EndArray().Key("cell");
+            if (entry.Cell is var (column, row))
+            {
+                writer.BeginArray().Number(column).Number(row).EndArray();
+            }
+            else
+            {
+                writer.Null();
+            }
+
+            WriteFacts(writer.Key("facts").BeginObject(), entry.Facts);
+            writer.EndObject()
                 .Key("id").Number(entry.Id)
                 .Key("kind").Text(entry.Kind)
+                .Key("reason");
+            (entry.Reason is null ? writer.Null() : writer.Text(entry.Reason))
                 .Key("subject").Reference(entry.Subject)
                 .Key("tick").Number(entry.Tick)
+                .EndObject();
+        }
+
+        return writer.EndArray().EndObject().ToArray();
+    }
+
+    private static void WriteFacts(CanonicalWriter writer, FoundingFacts? facts)
+    {
+        if (facts is null)
+        {
+            return;
+        }
+
+        writer.Key("eligibleCount").Number(facts.EligibleCount);
+        WriteStock(writer.Key("openingStock"), facts.OpeningStock);
+        writer.Key("rejected").BeginObject();
+        foreach (var (reason, count) in facts.Rejected)
+        {
+            writer.Key(reason).Number(count);
+        }
+
+        writer.EndObject();
+        WriteCandidate(writer.Key("runnerUp"), facts.RunnerUp);
+        WriteCandidate(writer.Key("winner"), facts.Winner);
+    }
+
+    private static void WriteCandidate(CanonicalWriter writer, FoundingCandidate? site)
+    {
+        if (site is null)
+        {
+            writer.Null();
+            return;
+        }
+
+        writer.BeginObject()
+            .Key("column").Number(site.Column)
+            .Key("floodRiskPpm").Number(site.FloodRiskPpm)
+            .Key("foodPpm").Number(site.FoodPpm)
+            .Key("foundingPpm").Number(site.FoundingPpm)
+            .Key("geographyPpm").Number(site.GeographyPpm)
+            .Key("groundPpm").Number(site.GroundPpm)
+            .Key("row").Number(site.Row)
+            .Key("tradePpm").Number(site.TradePpm)
+            .Key("waterPpm").Number(site.WaterPpm)
+            .Key("woodDistanceCm").Number(site.WoodDistanceCm)
+            .Key("woodPpm").Number(site.WoodPpm)
+            .EndObject();
+    }
+
+    private static void WriteStock(CanonicalWriter writer, IEnumerable<KeyValuePair<string, long>> stock)
+    {
+        writer.BeginObject();
+        foreach (var (good, quantity) in stock)
+        {
+            writer.Key(good).Number(quantity);
+        }
+
+        writer.EndObject();
+    }
+
+    private static byte[] EncodeSettlements(WorldState world)
+    {
+        var writer = new CanonicalWriter().BeginObject().Key("households").BeginArray();
+        foreach (Household household in world.Households)
+        {
+            writer.BeginObject()
+                .Key("id").Number(household.Id)
+                .Key("settlementId").Number(household.SettlementId)
+                .Key("stock");
+            WriteStock(writer, household.Stock);
+            writer.EndObject();
+        }
+
+        writer.EndArray().Key("people").BeginArray();
+        foreach (Person person in world.People)
+        {
+            writer.BeginObject()
+                .Key("ageAtEntryHours").Number(person.AgeAtEntryHours)
+                .Key("birthplaceId").Optional(person.BirthplaceId)
+                .Key("enteredTick").Number(person.EnteredTick)
+                .Key("fatherId").Optional(person.FatherId)
+                .Key("healthPpm").Number(person.HealthPpm)
+                .Key("householdId").Number(person.HouseholdId)
+                .Key("id").Number(person.Id)
+                .Key("life").Text(person.Life)
+                .Key("motherId").Optional(person.MotherId)
+                .Key("partnerId").Optional(person.PartnerId)
+                .Key("sex").Text(person.Sex)
+                .Key("xCm").Number(person.XCm)
+                .Key("yCm").Number(person.YCm)
+                .EndObject();
+        }
+
+        writer.EndArray().Key("settlements").BeginArray();
+        foreach (Settlement settlement in world.Settlements)
+        {
+            writer.BeginObject()
+                .Key("column").Number(settlement.Column)
+                .Key("foundedTick").Number(settlement.FoundedTick)
+                .Key("id").Number(settlement.Id)
+                .Key("row").Number(settlement.Row)
                 .EndObject();
         }
 

@@ -43,4 +43,7 @@ public interface IWorldView
     bool TryCellAtCm(long xCm, long yCm, out int column, out int row);
 
     System.Collections.Generic.IReadOnlyList<RiverSegment> Rivers { get; }
+
+    /// <summary>The founding attempt with the records at this tick, or null if the world never had one.</summary>
+    FoundingView? Founding { get; }
 }

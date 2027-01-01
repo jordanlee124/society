@@ -10,9 +10,9 @@ Requires Phase 1. Keep task IDs stable. Implement in the order below. Every task
 
 ## Tasks
 
-- [ ] **P2.1 — Founders and site selection** (after P1.6)
+- [x] **P2.1 — Founders and site selection** (after P1.6)
   - Implement the [founding scenario](../founding.md), its versioned catalogue, household stocks, typed family links, scored selection and tick-zero history. Include the runner query and both hosts' save and load paths.
-  - **Verify** — Run the [founding checks](../testing.md#p21-founding-checks), including failure, replay and conservation. Confirm the settlement and history records agree.
+  - **Verify** — Run the [founding checks](../testing.md#p21-founding-checks), including failure, replay and conservation. Confirm the settlement and history records agree. [GitHub Actions](../../.github/workflows/checks.yml) runs the tests on Linux x64 and Windows x64 and continues each system's founded and failed saves on the other. `Checks/FoundingCheck.tscn` passed in a rendered Linux window. The Windows window is still to be tested.
 
 - [ ] **P2.4 — Walking, paths and first visible camp** (after P2.1)
   - Settle movement costs, crossing geometry, daily availability and wear before implementation. Connect camp to actual resource sites. Track movement, wear and [within-hour routes](../view-contract.md). Schedule a reproducible outward and return trip in a test scenario. Leave goods untouched until P2.2.
@@ -32,6 +32,7 @@ Requires Phase 1. Keep task IDs stable. Implement in the order below. Every task
 
 - [ ] **P2.6 — Village inspection and continuity** (after P2.5)
   - Connect household and town inspectors, event histories and the [early 10,000-person benchmark](../testing.md). Review the whole growing village in motion.
+  - Future improvement. Beside the recorded runner-up, which is often the next cell, show the best alternative at least 2 km from the camp. The founding decision and its saved evidence stay as they are.
   - **Verify** — Follow a missed meal to its cause. Resume an unfinished house and compare completion dates. Inspect a walk around a corner and record throughput and peak memory.
 
 ## Parallel work on P2.1

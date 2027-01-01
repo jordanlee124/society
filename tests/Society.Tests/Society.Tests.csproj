@@ -22,8 +22,10 @@
   <ItemGroup>
     <Compile Include="../../src/Society.Game/Camera/MapCamera.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/CellReadout.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Interface/FoundingReadout.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/SpeedMeter.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Rendering/RiverStyle.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Rendering/TerrainPalette.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Scenes/StartOptions.cs" LinkBase="Game" />
   </ItemGroup>
 </Project>

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Society.Simulation;
 
 /// <summary>An ordered instruction for one boundary, such as a recorded player or scenario input.</summary>
@@ -6,14 +8,33 @@ public readonly record struct PendingCommand(ulong DueTick, ulong Sequence, stri
 /// <summary>Work the simulation has committed to resolve at a later boundary.</summary>
 public readonly record struct ScheduledWork(ulong DueTick, ulong Sequence, string Kind, EntityRef Subject);
 
-/// <summary>A committed fact about the world.</summary>
-public readonly record struct HistoryEvent(ulong Id, ulong Tick, string Kind, EntityRef Subject);
+/// <summary>A committed fact about the world. Most events use only the four main fields.</summary>
+public sealed record HistoryEvent(ulong Id, ulong Tick, string Kind, EntityRef Subject)
+{
+    /// <summary>Who took part, ordered by type, then ID, without repeats.</summary>
+    public ImmutableArray<EntityRef> Actors { get; init; } = [];
+
+    /// <summary>Rising IDs of the earlier events that led to this one.</summary>
+    public ImmutableArray<ulong> Causes { get; init; } = [];
+
+    /// <summary>Where it happened, or null.</summary>
+    public (int Column, int Row)? Cell { get; init; }
+
+    /// <summary>Evidence for a founding attempt, or null for every other kind.</summary>
+    public FoundingFacts? Facts { get; init; }
+
+    /// <summary>A stable identifier, or null.</summary>
+    public string? Reason { get; init; }
+}
 
 /// <summary>All authoritative state. Only the simulation advances it.</summary>
 public sealed class WorldState
 {
-    /// <summary>Version 2 added terrain deposits in P1.4. Version 3 added flow to river segments.</summary>
-    public const int SchemaVersion = 3;
+    /// <summary>
+    /// Version 2 added terrain deposits in P1.4. Version 3 added flow to river segments. Version 4 added settlements,
+    /// households, people and the longer history record in P2.1.
+    /// </summary>
+    public const int SchemaVersion = 4;
 
     private readonly SortedDictionary<string, ulong> _nextIds = new(StringComparer.Ordinal);
     private readonly SortedDictionary<(ulong DueTick, ulong Sequence), PendingCommand> _commands = [];
@@ -35,15 +56,45 @@ public sealed class WorldState
         new(seed, TerrainGenerator.Generate(seed, widthCells, heightCells, settings), settings);
 
     /// <summary>
+    /// A new world at tick 0 in which one arriving group has surveyed the whole map and either made camp at the best
+    /// viable site or found none. Both outcomes are valid and record one event.
+    /// </summary>
+    public static WorldState CreateFounders(ulong seed, TerrainMap terrain, TerrainSettings? settings)
+    {
+        var world = new WorldState(seed, terrain, settings);
+        Catalogue catalogue = Catalogue.Current;
+        FoundingStart start = FoundingStart.From(
+            FoundingSurvey.Of(seed, terrain, catalogue.Site), catalogue, type => world.IssueId(type).Id);
+        world.Settlements = start.Settlements;
+        world.Households = start.Households;
+        world.People = start.People;
+        world._events.Add(start.Event);
+        return world;
+    }
+
+    /// <summary>Quantity of every good over some households, including zero.</summary>
+    public static ImmutableSortedDictionary<string, long> TotalStock(IReadOnlyCollection<Household> households) =>
+        Goods.All.ToImmutableSortedDictionary(
+            good => good, good => households.Sum(h => h.Stock[good]), StringComparer.Ordinal);
+
+    /// <summary>
     /// A world exactly as saved. The caller has checked queue order, sequences, counters and event order.
     /// Going through <see cref="TryEnqueue"/> instead would refuse a waiting command below the cursor.
     /// </summary>
     internal static WorldState Restore(
         ulong seed, TerrainSettings? settings, TerrainMap terrain, ulong tick, ulong commandCursor,
         IEnumerable<KeyValuePair<string, ulong>> nextIds, IEnumerable<PendingCommand> commands,
-        IEnumerable<ScheduledWork> work, IEnumerable<HistoryEvent> events)
+        IEnumerable<ScheduledWork> work, IEnumerable<HistoryEvent> events, ImmutableArray<Settlement> settlements,
+        ImmutableArray<Household> households, ImmutableArray<Person> people)
     {
-        var world = new WorldState(seed, terrain, settings) { Tick = tick, CommandCursor = commandCursor };
+        var world = new WorldState(seed, terrain, settings)
+        {
+            Tick = tick,
+            CommandCursor = commandCursor,
+            Settlements = settlements,
+            Households = households,
+            People = people,
+        };
         foreach (var (type, next) in nextIds)
         {
             world._nextIds.Add(type, next);
@@ -79,6 +130,20 @@ public sealed class WorldState
     public IEnumerable<ScheduledWork> ScheduledWork => _work.Values;
 
     public IReadOnlyList<HistoryEvent> Events => _events.AsReadOnly();
+
+    /// <summary>Settlements in ID order.</summary>
+    public ImmutableArray<Settlement> Settlements { get; private set; } = [];
+
+    /// <summary>Households in ID order.</summary>
+    public ImmutableArray<Household> Households { get; private set; } = [];
+
+    /// <summary>People in ID order.</summary>
+    public ImmutableArray<Person> People { get; private set; } = [];
+
+    /// <summary>The founding attempt with the current records, or null if this world never had one.</summary>
+    public FoundingView? Founding => _events is [{ } first, ..] && FoundingEvents.IsReserved(first.Kind)
+        ? new FoundingView(first, Settlements, Households, People)
+        : null;
 
     /// <summary>Highest command sequence applied so far, or zero. New sequences must be higher.</summary>
     public ulong CommandCursor { get; private set; }
@@ -123,7 +188,12 @@ public sealed class WorldState
     internal void Record(ulong tick, string kind, EntityRef subject)
     {
         CanonicalWriter.ValidateIdentifier(kind);
-        _events.Add(new HistoryEvent(IssueId("event").Id, tick, kind, subject));
+        if (FoundingEvents.IsReserved(kind))
+        {
+            throw new ArgumentException($"'{kind}' is reserved for the start of a world.", nameof(kind));
+        }
+
+        _events.Add(new HistoryEvent(IssueId(EntityTypes.Event).Id, tick, kind, subject));
     }
 
     internal List<PendingCommand> TakeDueCommands(ulong tick)

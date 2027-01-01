@@ -13,6 +13,7 @@ public static class RandomDomain
     public const uint Mortality = 4;
     public const uint FoodTies = 5;
     public const uint JobTies = 6;
+    public const uint FoundingSiteTies = 7;
 }
 
 /// <summary>

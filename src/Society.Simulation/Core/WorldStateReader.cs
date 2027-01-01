@@ -173,14 +173,47 @@ internal static class WorldStateReader
 
         reader.Section("history");
         reader.Key("history");
-        List<HistoryEvent> events = ReadHistory(ref reader, clock, nextIds.GetValueOrDefault("event", 1UL));
+        List<HistoryEvent> events = ReadHistory(ref reader, clock, nextIds.GetValueOrDefault(EntityTypes.Event, 1UL), width, height);
+
+        var (settlements, households, people) = SettlementReader.ReadRecords(ref reader, width, height);
+        reader.Section("settlements");
+        HistoryEvent? founding = events.Count > 0 && FoundingEvents.IsReserved(events[0].Kind) ? events[0] : null;
+        SettlementReader.CheckFounding(founding, settlements, households, people, nextIds, seed, width, height, clock);
+        RequireIssued(EntityTypes.Settlement, settlements.Length);
+        RequireIssued(EntityTypes.Household, households.Length);
+        RequireIssued(EntityTypes.Person, people.Length);
+        reader.Section("history.events");
+        foreach (EntityRef actor in events.SelectMany(e => e.Actors))
+        {
+            Require(Exists(actor), $"actor {actor.Type} {actor.Id} does not exist");
+        }
 
         reader.Section("terrain");
         reader.Key("terrain");
         TerrainMap terrain = ReadTerrain(ref reader, width, height, payloadBytes);
+        if (clock == 0 && founding is not null)
+        {
+            reader.Section("history.events");
+            SettlementReader.CheckEvidence(founding.Facts!, terrain, seed);
+            reader.Section("terrain");
+        }
+
         reader.EndObject();
         reader.End();
-        return WorldState.Restore(seed, settings, terrain, clock, cursor, nextIds, commands, work, events);
+        return WorldState.Restore(seed, settings, terrain, clock, cursor, nextIds, commands, work, events,
+            settlements, households, people);
+
+        // Records run from ID 1 without gaps, as CheckFounding required.
+        void RequireIssued(string type, int count) => Require(
+            nextIds.GetValueOrDefault(type, 1UL) > (ulong)count, $"the next {type} ID must be above {count}");
+
+        bool Exists(EntityRef actor) => actor.Type switch
+        {
+            EntityTypes.Settlement => actor.Id <= (ulong)settlements.Length,
+            EntityTypes.Household => actor.Id <= (ulong)households.Length,
+            EntityTypes.Person => actor.Id <= (ulong)people.Length,
+            _ => actor.Id < nextIds.GetValueOrDefault(actor.Type!, 1UL),
+        };
     }
 
     private static SortedDictionary<string, ulong> ReadNextIds(ref CanonicalReader reader)
@@ -231,9 +264,10 @@ internal static class WorldStateReader
         return entries;
     }
 
-    private static List<HistoryEvent> ReadHistory(ref CanonicalReader reader, ulong clock, ulong nextEvent)
+    private static List<HistoryEvent> ReadHistory(ref CanonicalReader reader, ulong clock, ulong nextEvent, int width, int height)
     {
         var events = new List<HistoryEvent>();
+        var ids = new HashSet<ulong>();
         reader.BeginObject();
         reader.Key("events");
         reader.Section("history.events");
@@ -242,18 +276,52 @@ internal static class WorldStateReader
         ulong lastTick = 0;
         while (reader.NextItem(JsonTokenType.StartObject))
         {
+            reader.Key("actors");
+            List<EntityRef> actors = reader.ReferenceArray();
+            Require(actors.Zip(actors.Skip(1)).All(pair => Order(pair.First, pair.Second) < 0),
+                "must be unique and ordered by type, then ID");
+            reader.Key("causes");
+            List<ulong> causes = reader.UnsignedArray();
+            // IDs already rise, so a cause is earlier exactly when an earlier event has its ID.
+            Require(causes.Zip(causes.Skip(1)).All(pair => pair.First < pair.Second) && causes.All(ids.Contains),
+                "must be rising IDs of earlier events");
+            reader.Key("cell");
+            (int Column, int Row)? cell = null;
+            if (reader.BeginOptional(JsonTokenType.StartArray))
+            {
+                cell = (reader.Int32(), reader.Int32());
+                reader.EndArray();
+                Require(cell is var (column, row) && column >= 0 && row >= 0 && column < width && row < height, "is outside the map");
+            }
+
+            reader.Key("facts");
+            FoundingFacts? facts = SettlementReader.ReadFacts(ref reader);
             reader.Key("id");
             ulong id = reader.Unsigned();
             Require(id > lastId && id < nextEvent, $"{id} must rise from {lastId} and stay below next ID {nextEvent}");
             reader.Key("kind");
             string kind = reader.Text();
             CanonicalWriter.ValidateIdentifier(kind);
+            bool founding = FoundingEvents.IsReserved(kind);
+            Require(!founding || (id == 1 && events.Count == 0), "a founding can only be the first event");
+            reader.Key("reason");
+            string? reason = reader.OptionalText();
+            if (reason is not null)
+            {
+                CanonicalWriter.ValidateIdentifier(reason);
+            }
+
             reader.Key("subject");
             EntityRef subject = reader.Reference();
             reader.Key("tick");
             ulong tick = reader.Unsigned();
-            Require(tick > 0 && tick >= lastTick && tick <= clock, $"{tick} must be from {Math.Max(1, lastTick)} to {clock}");
-            events.Add(new HistoryEvent(id, tick, kind, subject));
+            Require(founding ? tick == 0 : facts is null, founding ? "a founding is at tick 0" : "only a founding has facts");
+            Require((tick > 0 || founding) && tick >= lastTick && tick <= clock, $"{tick} must be from {Math.Max(1, lastTick)} to {clock}");
+            events.Add(new HistoryEvent(id, tick, kind, subject)
+            {
+                Actors = [.. actors], Causes = [.. causes], Cell = cell, Facts = facts, Reason = reason,
+            });
+            ids.Add(id);
             (lastId, lastTick) = (id, tick);
             reader.EndObject();
         }
@@ -261,6 +329,9 @@ internal static class WorldStateReader
         reader.Section("history");
         reader.EndObject();
         return events;
+
+        static int Order(EntityRef first, EntityRef second) =>
+            string.CompareOrdinal(first.Type, second.Type) is not 0 and var byType ? byType : first.Id.CompareTo(second.Id);
     }
 
     private static TerrainMap ReadTerrain(ref CanonicalReader reader, int width, int height, int payloadBytes)
