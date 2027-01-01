@@ -75,7 +75,7 @@ internal static class SaveFiles
                 2, 2, map.WithCell(0, 0, cell with { ElevationCm = 1201 }).Cells, map.Rivers,
                 [new Deposit(1, 0, DepositResources.IronOre, 6_500)]));
         }
-    });
+    }, workKinds: "wake");
 
     public static RecordingHandler Handler(string kind) => new(kind, (context, command) => context.Record(kind));
 }

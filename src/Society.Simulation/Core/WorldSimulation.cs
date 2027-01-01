@@ -23,6 +23,12 @@ public interface ISimulationSystem
 
     string Key { get; }
 
+    /// <summary>
+    /// Kinds of scheduled work this system claims with <see cref="StepContext.TakeWork"/>. Taking an undeclared kind
+    /// fails, so that a host can tell from these whether it can continue a save.
+    /// </summary>
+    IReadOnlyCollection<string> WorkKinds => [];
+
     void Run(StepContext context);
 }
 
@@ -39,6 +45,7 @@ public sealed class StepContext
 {
     private readonly WorldState _world;
     private readonly List<ScheduledWork> _work;
+    private ISimulationSystem? _running;
 
     internal StepContext(WorldState world, TickBoundary boundary)
     {
@@ -69,8 +76,16 @@ public sealed class StepContext
     }
 
     /// <summary>Claims this boundary's scheduled work of one kind in recorded sequence.</summary>
+    /// <exception cref="InvalidOperationException">The running system does not declare the kind.</exception>
     public IReadOnlyList<ScheduledWork> TakeWork(string kind)
     {
+        if (_running?.WorkKinds.Contains(kind) != true)
+        {
+            throw new InvalidOperationException(
+                $"{(_running is null ? "A command handler" : $"System '{_running.Key}'")} took scheduled work '{kind}' "
+                + "without declaring it in WorkKinds.");
+        }
+
         List<ScheduledWork> taken = _work.FindAll(w => w.Kind == kind);
         _work.RemoveAll(w => w.Kind == kind);
         return taken;
@@ -94,6 +109,13 @@ public sealed class StepContext
                 Record("command-rejected", command.Target);
             }
         }
+    }
+
+    internal void Run(ISimulationSystem system)
+    {
+        _running = system;
+        system.Run(this);
+        _running = null;
     }
 
     internal void RequireAllWorkClaimed()
@@ -131,17 +153,29 @@ public sealed class WorldSimulation
         }
     }
 
+    /// <summary>
+    /// The rules that the game and the runner share. Register each new system and command handler here, so that both
+    /// hosts and their saves agree on what can be continued.
+    /// </summary>
+    public static WorldSimulation CreateStandard(WorldState world) => new(world);
+
     public WorldState World { get; }
 
     /// <summary>
-    /// Kinds of queued commands and work that this simulation certainly cannot resolve, so that a host can refuse to
-    /// continue a save from a program with other rules. Systems do not declare what they claim, so work counts
-    /// only while there are no systems at all.
+    /// Kinds of queued commands and work that this simulation cannot resolve. A command needs a handler. Work needs
+    /// a system that declares its kind and runs at the boundary when it is due. A host must not continue a world while
+    /// any is listed.
     /// </summary>
     public IReadOnlyList<string> UnsupportedKinds() =>
         [.. World.PendingCommands.Select(c => c.Kind).Where(kind => !_commandHandlers.ContainsKey(kind))
-            .Concat(_systems.Length == 0 ? World.ScheduledWork.Select(w => w.Kind) : [])
+            .Concat(World.ScheduledWork.Where(work => !CanResolve(work)).Select(work => work.Kind))
             .Distinct().Order(StringComparer.Ordinal)];
+
+    private bool CanResolve(ScheduledWork work)
+    {
+        TickBoundary due = SimulationCalendar.BoundaryAt(work.DueTick);
+        return _systems.Any(system => IsDue(system.Phase, due) && system.WorkKinds.Contains(work.Kind));
+    }
 
     /// <summary>
     /// Closes one hour. If a system throws, the world may be part-way through a tick,
@@ -157,7 +191,7 @@ public sealed class WorldSimulation
         {
             if (IsDue(system.Phase, boundary))
             {
-                system.Run(context);
+                context.Run(system);
             }
         }
 

@@ -11,54 +11,53 @@ try
     switch (args)
     {
         case ["control"]:
-            Finish(ProbeSystem.StartWorld(), 0);
+            Finish(Simulation(ProbeSystem.StartWorld(), 0));
             return 0;
         case ["write", var file]:
-            WorldState written = ProbeSystem.StartWorld();
-            var writer = new ProbeSystem(0);
-            Simulation(written, writer).Run(SaveTick);
-            Report(written, writer);
-            new SaveSlot(file).Write(written);
+            WorldSimulation writer = Simulation(ProbeSystem.StartWorld(), 0);
+            writer.Run(SaveTick);
+            Report(writer.World);
+            new SaveSlot(file, Restore).Write(writer.World);
             return 0;
         case ["read", var file]:
-            WorldState loaded = new SaveSlot(file).Read();
-            Finish(loaded, ProbeSystem.RestoreAccumulator(loaded));
+            Finish(new SaveSlot(file, Restore).Resume());
             return 0;
         default:
             Console.Error.WriteLine("Usage: Society.ReplayProbe control | write FILE | read FILE");
             return 2;
     }
 }
-catch (Exception error) when (error is SaveException or InvalidDataException)
+catch (SaveException error)
 {
     Console.Error.WriteLine($"error: {error.Message}");
     return 2;
 }
 
-static WorldSimulation Simulation(WorldState world, ProbeSystem system) =>
-    new(world, [system], [new RecordCommand("probe-first"), new RecordCommand("probe-second")]);
+static WorldSimulation Restore(WorldState world) => Simulation(world, ProbeSystem.RestoreAccumulator(world));
 
-static void Finish(WorldState world, ulong accumulator)
+static WorldSimulation Simulation(WorldState world, ulong accumulator) =>
+    new(world, [new ProbeSystem(accumulator)], [new RecordCommand("probe-first"), new RecordCommand("probe-second")]);
+
+static void Finish(WorldSimulation simulation)
 {
-    var system = new ProbeSystem(accumulator);
-    WorldSimulation simulation = Simulation(world, system);
+    WorldState world = simulation.World;
     foreach (ulong tick in (ulong[])[SaveTick, 24, 25, LastTick])
     {
         simulation.Run(tick - world.Tick);
-        Report(world, system);
+        Report(world);
     }
 
     File.WriteAllBytes("final.json", CanonicalState.Encode(world));
 }
 
-static void Report(WorldState world, ProbeSystem system)
+static void Report(WorldState world)
 {
     StateDigests digests = CanonicalState.Digest(world);
     ulong nextProbe = world.NextIds.Single(n => n.Key == "probe").Value;
     Console.WriteLine(string.Join(' ',
     [
         $"tick={world.Tick}",
-        $"accumulator={system.Accumulator:x16}",
+        $"accumulator={ProbeSystem.RestoreAccumulator(world):x16}",
         $"elevationCm={world.Terrain.Cells[0].ElevationCm}",
         $"revision={world.Terrain.Revision}",
         $"nextProbe={nextProbe}",
@@ -76,13 +75,15 @@ internal sealed class ProbeSystem(ulong accumulator) : ISimulationSystem
 {
     private const string EventPrefix = "probe-xor-";
 
-    public ulong Accumulator { get; private set; } = accumulator;
+    private ulong _accumulator = accumulator;
 
     public StepPhase Phase => StepPhase.Commit;
 
     public int Order => 0;
 
     public string Key => "replay-probe";
+
+    public IReadOnlyCollection<string> WorkKinds => ["probe-wake"];
 
     public static WorldState StartWorld()
     {
@@ -99,7 +100,7 @@ internal sealed class ProbeSystem(ulong accumulator) : ISimulationSystem
             .Select(e => e.Kind[EventPrefix.Length..])];
         return found is [{ Length: 16 } digits] && digits.All(char.IsAsciiHexDigitLower)
             ? ulong.Parse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
-            : throw new InvalidDataException(
+            : throw new SaveException(SaveErrors.InvalidState,
                 $"missing-accumulator: tick {world.Tick} needs exactly one {EventPrefix} event, not {found.Length}.");
     }
 
@@ -123,8 +124,8 @@ internal sealed class ProbeSystem(ulong accumulator) : ISimulationSystem
             context.ReplaceTerrain(context.Terrain.WithCell(0, 0, cell with { ElevationCm = cell.ElevationCm + 1 }));
         }
 
-        Accumulator ^= KeyedRandom.Draw(context.Seed, tick, 7, 0, 0, 0);
-        context.Record($"{EventPrefix}{Accumulator:x16}");
+        _accumulator ^= KeyedRandom.Draw(context.Seed, tick, 7, 0, 0, 0);
+        context.Record($"{EventPrefix}{_accumulator:x16}");
     }
 }
 

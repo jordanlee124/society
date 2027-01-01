@@ -39,9 +39,11 @@ The runner prints a root digest and one per subsystem at each checkpoint. Add `-
 
 `--save FILE` writes the final tick and `--load FILE` continues from one, up to an absolute `--ticks` target. A refused save prints a stable code, what to do about it and any usable backup, then exits with 2. The [save contract](docs/save-contract.md) lists the codes.
 
-A new game opens the runner's default region. Save (F5) and Load (F9) use one slot, `saves/world.society` in Godot's user data folder, with the save before it kept as `world.society.bak`. A save from another build is set aside as `world.society.other-build-1` before it would be replaced. In the game, drag or use the arrow keys to pan, scroll to zoom and click a cell to inspect it. Space pauses and a full stop steps one hour. The map, river and save checks need a window. On a machine without a display, run them under `xvfb-run -a -s "-screen 0 1920x1200x24"`.
+A new game opens the runner's default region. Save (F5) and Load (F9) use one slot, `saves/world.society` in Godot's user data folder, with the save before it kept as `world.society.bak`. A save that needs another build or program is set aside as `world.society.other-build-1` before it would be replaced. In the game, drag or use the arrow keys to pan, scroll to zoom and click a cell to inspect it. Space pauses and a full stop steps one hour. The map, river and save checks need a window. On a machine without a display, run them under `xvfb-run -a -s "-screen 0 1920x1200x24"`.
 
-Build before launching Godot, because it loads the compiled C# assembly. These commands are verified on Linux x64. Windows is untested.
+Build before launching Godot, because it loads the compiled C# assembly. These commands are verified on Linux x64. Godot is untested on Windows.
+
+[GitHub Actions](.github/workflows/checks.yml) builds and runs the tests on Linux x64 and Windows x64. Each system then replays the same worlds and continues the saves made on the other, and every result must match byte for byte. Run that comparison locally with `tests/cross-platform.sh`.
 
 ## Simulation design
 

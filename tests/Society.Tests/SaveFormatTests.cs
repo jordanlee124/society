@@ -182,6 +182,18 @@ public class SaveFormatTests
     [InlineData("\"tick\":20", "\"tick\":24", "history.events[0].tick")]
     [InlineData("\"tick\":20", "\"tick\":0", "history.events[0].tick")]
     [InlineData("15000,15000,15000,20000", "5000,5000,15000,5000", "terrain: Two rivers")]
+    [InlineData("15000,15000,15000,20000", "15000,15000,5000,5000", "terrain: A river cannot flow back")]
+    [InlineData("[1201,165,800,800000", "[1201,165,-1,800000", "terrain: Cell (0, 0) needs annual rain")]
+    [InlineData("[1201,165,800,800000", "[1201,165,30001,800000", "terrain: Cell (0, 0) needs annual rain")]
+    [InlineData("[1201,165,800,800000", "[1201,165,800,-1", "terrain: Cell (0, 0) needs fertility")]
+    [InlineData("[1200,165,800,800000", "[1200,165,800,1000001", "terrain: Cell (1, 0) needs fertility")]
+    [InlineData("[1201,165,800,800000", "[1201,-1001,800,800000", "terrain: Cell (0, 0) needs temperature")]
+    [InlineData("[1201,165,800,800000", "[1201,1001,800,800000", "terrain: Cell (0, 0) needs temperature")]
+    [InlineData("[1201,165,800,800000", "[-1200001,165,800,800000", "terrain: Cell (0, 0) needs elevation")]
+    [InlineData("[1201,165,800,800000", "[1000001,165,800,800000", "terrain: Cell (0, 0) needs elevation")]
+    [InlineData("[1201,165,800,800000", "[2147483648,165,800,800000", "terrain.cells[0]")]
+    [InlineData("20000,950,400", "20000,950,951", "terrain: The river")]
+    [InlineData("20000,950,400", "20000,950,-1", "terrain: The river")]
     [InlineData("\"grass\"", "\"swamp\"", "terrain.cells[0]")]
     [InlineData("\"salt-pan\"]", "\"salt-pan\",1]", "terrain.cells[3]")]
     [InlineData("[1,0,\"iron-ore\",6500]", "[1,2,\"iron-ore\",6500]", "terrain")]
@@ -196,6 +208,27 @@ public class SaveFormatTests
     {
         string message = Refused(SaveErrors.InvalidState, SaveFiles.WithState(SaveFiles.BusyWorld(), find, replace));
         Assert.Contains(where, message);
+    }
+
+    [Theory]
+    [InlineData(-1_200_000, -1_000, 0, 0)]
+    [InlineData(1_000_000, 1_000, 30_000, 1_000_000)]
+    public void TerrainLimitsAreInclusiveForLiveMapsAndSaves(int elevation, int temperature, int rain, int fertility)
+    {
+        var cell = new CellView(elevation, temperature, rain, fertility, Biomes.Rock, false);
+        TerrainMap map = TerrainMap.CreateFlat(1, 1).WithCell(0, 0, cell);
+        Assert.Equal(cell, SaveFiles.RoundTrip(new WorldState(0, map)).Terrain.Cells[0]);
+        foreach (CellView beyond in new[]
+        {
+            cell with { ElevationCm = elevation + Math.Sign(elevation) },
+            cell with { TemperatureDeciC = temperature + Math.Sign(temperature) },
+            cell with { AnnualRainMm = rain == 0 ? -1 : rain + 1 },
+            cell with { FertilityPpm = fertility == 0 ? -1 : fertility + 1 },
+        })
+        {
+            Assert.Throws<ArgumentException>(() => map.WithCell(0, 0, beyond));
+            Assert.Throws<ArgumentException>(() => TerrainMap.Create(1, 1, [beyond]));
+        }
     }
 
     [Fact]

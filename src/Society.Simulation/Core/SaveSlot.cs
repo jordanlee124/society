@@ -4,8 +4,15 @@ namespace Society.Simulation;
 /// One save file with its previous generation beside it as <c>.bak</c>. Every replacement is an atomic rename,
 /// so an interrupted write leaves the earlier files usable.
 /// </summary>
-public sealed class SaveSlot(string path)
+/// <param name="path">The save file.</param>
+/// <param name="simulate">
+/// Attaches the program's systems and handlers to a loaded world, which decides what it can continue. It can throw a
+/// <see cref="SaveException"/> to refuse a world. Uses <see cref="WorldSimulation.CreateStandard"/> if left out.
+/// </param>
+public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? simulate = null)
 {
+    private readonly Func<WorldState, WorldSimulation> _simulate = simulate ?? WorldSimulation.CreateStandard;
+
     public const string Extension = ".society";
 
     public string Path { get; } = path;
@@ -57,17 +64,23 @@ public sealed class SaveSlot(string path)
         });
     }
 
-    /// <summary>Loads the save into a new world. Never falls back to the backup by itself.</summary>
+    /// <summary>
+    /// Loads the save for inspection, whether or not this program can continue it. Never falls back to the backup.
+    /// </summary>
     public WorldState Read() => Load(Path);
 
-    public WorldState ReadBackup() => Load(BackupPath);
+    /// <summary>Loads the save ready to continue. Never falls back to the backup by itself.</summary>
+    /// <exception cref="SaveException">It cannot be read, or holds queued work this program cannot resolve.</exception>
+    public WorldSimulation Resume() => Resume(Path);
 
-    /// <summary>The tick of the backup if it can be loaded, so that a host can offer it.</summary>
+    public WorldSimulation ResumeBackup() => Resume(BackupPath);
+
+    /// <summary>The tick of the backup if this program can continue it, so that a host can offer it.</summary>
     public ulong? BackupTick()
     {
         try
         {
-            return ReadBackup().Tick;
+            return ResumeBackup().World.Tick;
         }
         catch (SaveException)
         {
@@ -75,27 +88,54 @@ public sealed class SaveSlot(string path)
         }
     }
 
+    private WorldSimulation Resume(string path)
+    {
+        WorldSimulation simulation = _simulate(Load(path));
+        return simulation.UnsupportedKinds() is { Count: > 0 } kinds
+            ? throw new SaveException(SaveErrors.InvalidState,
+                $"core: this program cannot resolve the queued {string.Join(", ", kinds)}.")
+            : simulation;
+    }
+
     private static WorldState Load(string path) => WorldStateReader.Read(ReadPayload(path));
 
     /// <summary>
-    /// Where the save being replaced is kept. A usable one becomes the backup and a corrupt one is dropped. An intact
-    /// one from another build gets a name of its own, so that updating the game cannot silently destroy it.
+    /// Where the save being replaced is kept. Only one that this program can continue becomes the backup. A damaged
+    /// one is dropped. An intact one that needs another program or build gets a name of its own, so that neither it
+    /// nor a playable backup is lost.
     /// </summary>
     private string? PlaceFor(string prior)
     {
         try
         {
-            Load(prior);
+            Resume(prior);
             return BackupPath;
-        }
-        catch (SaveException error) when (error.Code is SaveErrors.UnsupportedContainer or SaveErrors.UnsupportedSchema
-            or SaveErrors.IncompatibleRules or SaveErrors.ContentMismatch)
-        {
-            return Enumerable.Range(1, int.MaxValue).Select(n => $"{Path}.other-build-{n}").First(p => !File.Exists(p));
         }
         catch (SaveException error) when (error.Code != SaveErrors.Io)
         {
-            return null;
+            return IsIntact(prior, error.Code)
+                ? Enumerable.Range(1, int.MaxValue).Select(n => $"{Path}.other-build-{n}").First(p => !File.Exists(p))
+                : null;
+        }
+    }
+
+    private static bool IsIntact(string path, string code)
+    {
+        if (code != SaveErrors.InvalidState)
+        {
+            return code is SaveErrors.UnsupportedContainer or SaveErrors.UnsupportedSchema
+                or SaveErrors.IncompatibleRules or SaveErrors.ContentMismatch;
+        }
+
+        // Invalid state is either damage or a sound world with work for another program. Only the second loads.
+        try
+        {
+            Load(path);
+            return true;
+        }
+        catch (SaveException error) when (error.Code == SaveErrors.InvalidState)
+        {
+            return false;
         }
     }
 

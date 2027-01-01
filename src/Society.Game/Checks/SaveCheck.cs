@@ -147,6 +147,21 @@ public partial class SaveCheck : Node
         Expect("a long message stays clear of the buttons", true, _map.GetNode<Label>("%NoticeText").GetGlobalRect().End.X
             <= _map.GetNode<Button>("%LoadBackup").GetGlobalRect().Position.X);
 
+        // Sound files that wait on a command this game does not have: first as the backup, then as the save.
+        var other = WorldFixtures.CreateTinyWorld();
+        other.TryEnqueue(new PendingCommand(9, 1, "unknown-command", default));
+        string unplayable = Path.Combine(_output, "unplayable.society");
+        new SaveSlot(unplayable).Write(other);
+        byte[] playable = File.ReadAllBytes(slot + ".bak");
+        File.Copy(unplayable, slot + ".bak", true);
+        await Click("%Load");
+        Expect("an unplayable backup is not offered", false, _map.GetNode<Button>("%LoadBackup").Visible);
+        File.WriteAllBytes(slot + ".bak", playable);
+        File.Copy(unplayable, slot, true);
+        await Click("%Load");
+        Expect("an unplayable save changes nothing", ((IWorldHost)host, before.Root), (_main.Host, _main.Host.Digest().Root));
+        Expect("its command is named", true, Notice.Contains("unknown-command"));
+
         await Click("%LoadBackup");
         Expect("the backup is loaded, paused", (backup, true), (View.Tick, _main.Host.IsPaused));
         File.WriteAllBytes(slot, good);

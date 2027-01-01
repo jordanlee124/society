@@ -31,9 +31,9 @@ public partial class Main : Node2D
             ?? Path.Combine(ProjectSettings.GlobalizePath(SaveFolder), "world" + SaveSlot.Extension));
         _map = GetNode<MapView>("MapView");
         _map.SaveRequested += Save;
-        _map.LoadRequested += () => Load(_slot.Read, "Loaded");
-        _map.BackupRequested += () => Load(_slot.ReadBackup, "Loaded the backup");
-        Show(new WorldSimulation(StartingWorld ?? WorldState.Generate(
+        _map.LoadRequested += () => Load(_slot.Resume, "Loaded");
+        _map.BackupRequested += () => Load(_slot.ResumeBackup, "Loaded the backup");
+        Show(WorldSimulation.CreateStandard(StartingWorld ?? WorldState.Generate(
             0, WorldScale.RegionCellsPerSide, WorldScale.RegionCellsPerSide, new TerrainSettings())));
         IWorldView view = Host.Current;
         GD.Print($"Society game host: rules={SimulationInfo.RulesVersion} tick={view.Tick} "
@@ -71,18 +71,11 @@ public partial class Main : Node2D
         _discardElapsed = true;
     }
 
-    private void Load(Func<WorldState> read, string done)
+    private void Load(Func<WorldSimulation> resume, string done)
     {
         try
         {
-            var simulation = new WorldSimulation(read());
-            if (simulation.UnsupportedKinds() is { Count: > 0 } kinds)
-            {
-                throw new SaveException(SaveErrors.InvalidState,
-                    $"core: this game cannot resolve the queued {string.Join(", ", kinds)}.");
-            }
-
-            Show(simulation);
+            Show(resume());
             _map.ShowNotice($"{done}. {CellReadout.Clock(Host.Current.Tick)}");
         }
         catch (SaveException error)

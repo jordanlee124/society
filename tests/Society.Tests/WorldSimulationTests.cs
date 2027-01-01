@@ -116,7 +116,7 @@ public class WorldSimulationTests
             }
 
             arrived.AddRange(context.TakeWork("wake").Select(_ => context.Boundary.Tick));
-        });
+        }, workKinds: "wake");
 
         new WorldSimulation(EmptyWorld(), [system]).Run(30);
 
@@ -194,6 +194,47 @@ public class WorldSimulationTests
         });
 
         Assert.Throws<InvalidOperationException>(() => new WorldSimulation(EmptyWorld(), [system]).Run(2));
+    }
+
+    [Fact]
+    public void SystemsMustDeclareTheWorkTheyTake()
+    {
+        var system = new RecordingSystem(StepPhase.Commit, "sly", context => context.TakeWork("wake"), workKinds: "sleep");
+        var handler = new RecordingHandler("grab", (context, _) => context.TakeWork("sleep"));
+        WorldState world = EmptyWorld();
+        world.TryEnqueue(new PendingCommand(1, 1, "grab", default));
+
+        Assert.Contains("'sly'", Assert.Throws<InvalidOperationException>(
+            new WorldSimulation(EmptyWorld(), [system]).Step).Message);
+        Assert.Contains("command handler", Assert.Throws<InvalidOperationException>(
+            new WorldSimulation(world, [system], [handler]).Step).Message);
+    }
+
+    [Fact]
+    public void UnsupportedKindsConsidersEverySystem()
+    {
+        WorldState world = EmptyWorld();
+        world.TryEnqueue(new PendingCommand(30, 1, "plough", default));
+        // Work at tick 24 falls on midnight. Work at tick 25 does not.
+        new WorldSimulation(world, [new RecordingSystem(StepPhase.Commit, "plan", context =>
+        {
+            context.Schedule(24, "bake");
+            context.Schedule(25, "bake");
+            context.Schedule(25, "wake");
+        })]).Step();
+        static RecordingSystem Claims(string key, StepPhase phase, params string[] kinds) => new(phase, key, _ => { }, workKinds: kinds);
+        RecordingSystem other = Claims("other", StepPhase.Commit, "unrelated");
+        RecordingSystem wake = Claims("wake", StepPhase.Commit, "wake");
+        var handler = new RecordingHandler("plough", (_, _) => { });
+
+        Assert.Equal(["bake", "plough", "wake"], new WorldSimulation(world).UnsupportedKinds());
+        Assert.Equal(["bake", "plough", "wake"], new WorldSimulation(world, [other]).UnsupportedKinds());
+        Assert.Equal(["bake"], new WorldSimulation(world, [other, wake], [handler]).UnsupportedKinds());
+        // A midnight system never runs at tick 25, so it cannot claim all the baking.
+        Assert.Equal(["bake"], new WorldSimulation(
+            world, [other, wake, Claims("bake", StepPhase.ProductionAndPay, "bake")], [handler]).UnsupportedKinds());
+        Assert.Empty(new WorldSimulation(
+            world, [other, wake, Claims("bake", StepPhase.MovementAndWork, "bake")], [handler]).UnsupportedKinds());
     }
 
     private static WorldState EmptyWorld() => new(0, TerrainMap.CreateFlat(1, 1));

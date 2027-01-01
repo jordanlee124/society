@@ -62,9 +62,10 @@ static int Simulate(RunOptions options)
         throw new ArgumentException($"The save is already at tick {world.Tick}, after the target {target}.");
     }
 
-    var simulation = new WorldSimulation(world);
-    if (options.LoadFile is not null && target > world.Tick && simulation.UnsupportedKinds() is { Count: > 0 } kinds)
+    WorldSimulation simulation = WorldSimulation.CreateStandard(world);
+    if (options.LoadFile is { } loaded && target > world.Tick && simulation.UnsupportedKinds() is { Count: > 0 } kinds)
     {
+        OfferBackup(new SaveSlot(loaded));
         throw new InvalidOperationException(
             $"This runner cannot resolve the save's queued {string.Join(", ", kinds)}. It can only inspect tick {world.Tick}.");
     }
@@ -118,10 +119,18 @@ static WorldState Load(string file)
     {
         return slot.Read();
     }
-    catch (SaveException) when (slot.BackupTick() is { } tick)
+    catch (SaveException)
+    {
+        OfferBackup(slot);
+        throw;
+    }
+}
+
+static void OfferBackup(SaveSlot slot)
+{
+    if (slot.BackupTick() is { } tick)
     {
         Console.Error.WriteLine($"A backup of tick {tick} can be loaded from {slot.BackupPath}");
-        throw;
     }
 }
 

@@ -5,6 +5,14 @@ namespace Society.Simulation;
 /// <summary>Immutable terrain in row order. The world assigns a higher revision when it adopts a change.</summary>
 public sealed class TerrainMap
 {
+    // Wide enough for any real place, from ocean trench to mountain top, and narrow enough to catch a wrong unit.
+    public const int MinElevationCm = -1_200_000;
+    public const int MaxElevationCm = 1_000_000;
+    public const int MinTemperatureDeciC = -1_000;
+    public const int MaxTemperatureDeciC = 1_000;
+    public const int MaxAnnualRainMm = 30_000;
+    public const int MaxFertilityPpm = 1_000_000;
+
     private TerrainMap(
         int widthCells, int heightCells, ulong revision,
         ImmutableArray<CellView> cells, ImmutableArray<RiverSegment> rivers, ImmutableArray<Deposit> deposits)
@@ -42,9 +50,9 @@ public sealed class TerrainMap
                 $"Expected {widthCells * heightCells} cells but received {all.Length}.", nameof(cells));
         }
 
-        foreach (CellView cell in all)
+        for (int index = 0; index < all.Length; index++)
         {
-            Validate(cell);
+            Validate(all[index], index % widthCells, index / widthCells);
         }
 
         ImmutableArray<Deposit> seams = [.. (deposits ?? []).OrderBy(d => d.Row).ThenBy(d => d.Column)];
@@ -83,6 +91,11 @@ public sealed class TerrainMap
                     $"The river from ({river.X1Cm}, {river.Y1Cm}) to ({river.X2Cm}, {river.Y2Cm}) must run from a cell "
                     + "centre to a neighbouring centre, or straight off the map edge.", nameof(rivers));
             }
+        }
+
+        if (HasLoop(channels))
+        {
+            throw new ArgumentException("A river cannot flow back into itself.", nameof(rivers));
         }
 
         return new TerrainMap(widthCells, heightCells, 0, all, channels, seams);
@@ -138,7 +151,7 @@ public sealed class TerrainMap
             throw new ArgumentOutOfRangeException(nameof(column), $"Cell ({column}, {row}) is outside the map.");
         }
 
-        Validate(value);
+        Validate(value, column, row);
         if (value.IsOpenWater && Deposits.Any(d => d.Column == column && d.Row == row))
         {
             throw new ArgumentException($"Cell ({column}, {row}) holds a deposit and cannot become open water.", nameof(value));
@@ -179,8 +192,54 @@ public sealed class TerrainMap
         return toNeighbour || offTheSide || offTheEnd;
     }
 
-    private static void Validate(CellView cell)
+    private static bool HasLoop(ImmutableArray<RiverSegment> rivers)
     {
+        // Each cell starts at most one segment, so following a river from any of them is a single path.
+        Dictionary<(long, long), int> bySource = new(rivers.Length);
+        for (int i = 0; i < rivers.Length; i++)
+        {
+            bySource.Add((rivers[i].X1Cm, rivers[i].Y1Cm), i);
+        }
+
+        var walk = new int[rivers.Length];
+        for (int start = 0; start < rivers.Length; start++)
+        {
+            int at = start;
+            while (walk[at] == 0)
+            {
+                walk[at] = start + 1;
+                if (!bySource.TryGetValue((rivers[at].X2Cm, rivers[at].Y2Cm), out int next))
+                {
+                    break;
+                }
+
+                if (walk[next] == start + 1)
+                {
+                    return true;
+                }
+
+                at = next;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Validate(CellView cell, int column, int row)
+    {
+        RequireRange("elevation in cm", cell.ElevationCm, MinElevationCm, MaxElevationCm);
+        RequireRange("temperature in tenths of a degree", cell.TemperatureDeciC, MinTemperatureDeciC, MaxTemperatureDeciC);
+        RequireRange("annual rain in mm", cell.AnnualRainMm, 0, MaxAnnualRainMm);
+        RequireRange("fertility in ppm", cell.FertilityPpm, 0, MaxFertilityPpm);
+
+        void RequireRange(string name, int value, int least, int most)
+        {
+            if (value < least || value > most)
+            {
+                throw new ArgumentException($"Cell ({column}, {row}) needs {name} from {least} to {most}, not {value}.");
+            }
+        }
+
         if (!Biomes.IsKnown(cell.BiomeKey))
         {
             throw new ArgumentException($"Unknown biome key '{cell.BiomeKey}'.");

@@ -120,6 +120,61 @@ public sealed class SaveProcessTests : IDisposable
     }
 
     [Fact]
+    public async Task UnplayableSaveNeverBecomesTheBackup()
+    {
+        string path = _folder.File("world.society");
+        string probe = _folder.File("probe.society");
+        await Probe("writer", "write", probe);
+        byte[] unplayable = await File.ReadAllBytesAsync(probe, TestContext.Current.CancellationToken);
+        WorldState world = WorldFixtures.CreateTinyWorld();
+        var slot = new SaveSlot(path);
+        slot.Write(world);
+        new WorldSimulation(world).Run(1);
+        slot.Write(world);
+
+        // Sound, but only the probe has the handlers and the system for what it has queued.
+        File.WriteAllBytes(path, unplayable);
+        Assert.Equal(23UL, slot.Read().Tick);
+        var refused = Assert.Throws<SaveException>(slot.Resume);
+        Assert.Equal(SaveErrors.InvalidState, refused.Code);
+        Assert.Contains("probe-first, probe-wake", refused.Detail);
+        var advanced = await Run("--load", path, "--ticks", "24");
+        Assert.Equal((2, ""), (advanced.ExitCode, advanced.Output));
+        Assert.Contains("backup of tick 0", advanced.Error);
+
+        slot.Write(world);
+
+        Assert.Equal((1UL, 0UL), (slot.Resume().World.Tick, slot.ResumeBackup().World.Tick));
+        Assert.Equal(unplayable, File.ReadAllBytes(path + ".other-build-1"));
+    }
+
+    [Fact]
+    public async Task UnplayableBackupIsNotOffered()
+    {
+        string path = _folder.File("world.society");
+        await Probe("writer", "write", path + ".bak");
+        File.WriteAllText(path, "damaged");
+
+        var slot = new SaveSlot(path);
+        Assert.Null(slot.BackupTick());
+        Assert.Throws<SaveException>(slot.ResumeBackup);
+        var result = await Run("--load", path);
+        Assert.Equal(2, result.ExitCode);
+        Assert.DoesNotContain("backup of tick", result.Error);
+    }
+
+    [Fact]
+    public async Task ProbeKeepsItsOwnSavesAsBackups()
+    {
+        // The same file is playable or not depending on the program that owns the slot.
+        string path = _folder.File("probe.society");
+        await Probe("writer", "write", path);
+        await Probe("writer", "write", path);
+        Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(path + ".bak"));
+        Assert.False(File.Exists(path + ".other-build-1"));
+    }
+
+    [Fact]
     public async Task RunnerExplainsWorkItCannotDo()
     {
         string save = _folder.File("probe.society");

@@ -104,7 +104,7 @@ public sealed class SaveSlotTests : IDisposable
             Slot().Write(WorldAt(tick));
         }
 
-        Assert.Equal((3UL, 2UL), (Slot().Read().Tick, Slot().ReadBackup().Tick));
+        Assert.Equal((3UL, 2UL), (Slot().Read().Tick, Slot().ResumeBackup().World.Tick));
         Assert.Equal(["world.society", "world.society.bak"], FileNames());
     }
 
@@ -118,7 +118,7 @@ public sealed class SaveSlotTests : IDisposable
         var error = Assert.Throws<SaveException>(() => failing.Write(WorldAt(3)));
 
         Assert.Equal((SaveErrors.Io, "disk full"), (error.Code, error.Detail));
-        Assert.Equal((2UL, 1UL), (Slot().Read().Tick, Slot().ReadBackup().Tick));
+        Assert.Equal((2UL, 1UL), (Slot().Read().Tick, Slot().ResumeBackup().World.Tick));
         Assert.Equal(["world.society", "world.society.bak"], FileNames());
     }
 
@@ -140,7 +140,7 @@ public sealed class SaveSlotTests : IDisposable
 
         Assert.Throws<SaveException>(() => failing.Write(WorldAt(3)));
 
-        Assert.Equal((2UL, 2UL), (Slot().Read().Tick, Slot().ReadBackup().Tick));
+        Assert.Equal((2UL, 2UL), (Slot().Read().Tick, Slot().ResumeBackup().World.Tick));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class SaveSlotTests : IDisposable
         Assert.Equal(1UL, Slot().BackupTick());
 
         Slot().Write(WorldAt(5));
-        Assert.Equal((5UL, 1UL), (Slot().Read().Tick, Slot().ReadBackup().Tick));
+        Assert.Equal((5UL, 1UL), (Slot().Read().Tick, Slot().ResumeBackup().World.Tick));
     }
 
     [Fact]
