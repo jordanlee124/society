@@ -10,6 +10,9 @@ public sealed class MapCamera
 {
     public const double MaxPixelsPerCell = 800;
 
+    /// <summary>The scale from which people and paths are shown, if it is closer than the fitted map.</summary>
+    public const double LocalPixelsPerCell = 12;
+
     private readonly double _widthCells;
     private readonly double _heightCells;
     private double _viewWidth = 1;
@@ -32,6 +35,8 @@ public sealed class MapCamera
 
     /// <summary>The minimum zoom, which shows the whole world.</summary>
     public double FitPixelsPerCell => Math.Min(_viewWidth / _widthCells, _viewHeight / _heightCells);
+
+    public bool IsLocal => PixelsPerCell >= LocalPixelsPerCell && PixelsPerCell > FitPixelsPerCell;
 
     public double MaximumPixelsPerCell => Math.Max(MaxPixelsPerCell, FitPixelsPerCell);
 
@@ -68,6 +73,15 @@ public sealed class MapCamera
         PixelsPerCell = Math.Clamp(PixelsPerCell * factor, FitPixelsPerCell, MaximumPixelsPerCell);
         _centreX = cellX - (cursorX - _viewWidth / 2) / PixelsPerCell;
         _centreY = cellY - (cursorY - _viewHeight / 2) / PixelsPerCell;
+        Clamp();
+    }
+
+    /// <summary>Centres a position, given in cells, at a scale kept within the limits.</summary>
+    public void LookAt(double cellX, double cellY, double pixelsPerCell)
+    {
+        PixelsPerCell = Math.Clamp(pixelsPerCell, FitPixelsPerCell, MaximumPixelsPerCell);
+        _centreX = cellX;
+        _centreY = cellY;
         Clamp();
     }
 

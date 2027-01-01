@@ -7,7 +7,7 @@ using Society.Simulation;
 namespace Society.Game;
 
 /// <summary>
-/// Draws the committed world and turns pointer input into camera moves and terrain selection.
+/// Draws the committed world and turns pointer input into camera moves and selection of people, camps and terrain.
 /// Interface controls outside this one receive their own clicks first.
 /// </summary>
 public partial class MapCanvas : Control
@@ -22,11 +22,21 @@ public partial class MapCanvas : Control
     // Pixels beyond the viewport that rivers are built for, so that most pans only move the layer.
     private const float RiverMargin = 256;
 
-    // Terrain, rivers, geometry and labels are separate so that each redraws as one canvas item.
+    // The layers are separate so that each redraws as one canvas item. Only people redraw while someone walks.
     private readonly Control _terrain = Layer("Terrain");
     private readonly Node2D _rivers = new() { Name = "Rivers" };
+    private readonly Control _paths = Layer("Paths");
     private readonly Control _geometry = Layer("Geometry");
     private readonly Control _labels = Layer("Labels");
+    private readonly Control _camps = Layer("Camps");
+    private readonly Control _people = Layer("People");
+
+    private readonly LocalScene _scene = new();
+    private readonly MapIcons _icons = new();
+    private IReadOnlyList<Figure> _figures = [];
+    private double? _fraction;
+    private WalkReplay? _replay;
+    private WalkView? _route;
 
     private IWorldHost? _host;
     private ImageTexture? _texture;
@@ -44,7 +54,15 @@ public partial class MapCanvas : Control
     /// <summary>Null until a world is attached.</summary>
     public MapCamera? Camera { get; private set; }
 
+    /// <summary>The selected cell. At most one of the cell, person and camp is selected.</summary>
     public (int Column, int Row)? Selected { get; private set; }
+
+    public ulong? SelectedPerson { get; private set; }
+
+    public ulong? SelectedCamp { get; private set; }
+
+    /// <summary>How often people, camps and paths were read from a view.</summary>
+    public int SceneReads => _scene.Reads;
 
     public IReadOnlySet<string> BiomeKeys { get; private set; } = new HashSet<string>();
 
@@ -61,7 +79,10 @@ public partial class MapCanvas : Control
         _rivers.Draw += DrawRivers;
         _geometry.Draw += DrawGeometry;
         _labels.Draw += DrawLabels;
-        foreach (CanvasItem layer in new CanvasItem[] { _terrain, _rivers, _geometry, _labels })
+        _paths.Draw += DrawPaths;
+        _camps.Draw += DrawCamps;
+        _people.Draw += DrawPeople;
+        foreach (CanvasItem layer in new CanvasItem[] { _terrain, _rivers, _paths, _geometry, _labels, _camps, _people })
         {
             AddChild(layer);
             (layer as Control)?.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -81,10 +102,13 @@ public partial class MapCanvas : Control
         _texture = null;
         _press = null;
         _dragging = false;
-        Selected = null;
+        (Selected, SelectedPerson, SelectedCamp) = (null, null, null);
+        _scene.Clear();
+        (_figures, _fraction, _replay, _route) = ([], null, null, null);
         Camera = new MapCamera(host.Current.WidthCells, host.Current.HeightCells);
         Camera.Resize(Size.X, Size.Y);
         Refresh();
+        Present(null, null);
     }
 
     /// <summary>Rebuilds the terrain image if the latest committed terrain differs from the one shown.</summary>
@@ -106,10 +130,93 @@ public partial class MapCanvas : Control
         return true;
     }
 
-    public void ClearSelection()
+    /// <summary>Shows people at a part of the last completed hour, or at committed positions. Call once per frame.</summary>
+    /// <param name="replay">One person's walk to show again instead, or null.</param>
+    public void Present(double? fraction, WalkReplay? replay)
     {
-        Selected = null;
+        if (_host?.Current is not { } view || Camera is null)
+        {
+            return;
+        }
+
+        bool changed = ReadScene(view);
+        bool wasMoving = _replay is not null || (_fraction is not null && _scene.HasWalks);
+        (_fraction, _replay) = (fraction, replay);
+        if (changed || wasMoving || replay is not null || (fraction is not null && _scene.HasWalks))
+        {
+            _figures = _scene.Figures(fraction, replay);
+            _people.QueueRedraw();
+        }
+
+        if (!changed)
+        {
+            return;
+        }
+
+        if (SelectedPerson is { } person && !view.TryPerson(person, out _))
+        {
+            SelectedPerson = null;
+        }
+
+        ReadRoute(view);
+        RedrawScene();
+    }
+
+    public void ClearSelection() => Select(null, null, null);
+
+    public void SelectPerson(ulong id) => Select(null, id, null);
+
+    /// <summary>Brings a walk into view at local zoom, unless all of it can be seen already.</summary>
+    /// <param name="at">Kept in view if the walk is too long to fit.</param>
+    public void ShowWalk(IReadOnlyCollection<PointCm> points, PointCm at)
+    {
+        const float Margin = 48;
+        const double LargestScale = 96;
+        if (Camera is null)
+        {
+            return;
+        }
+
+        if (Camera.IsLocal && points.Append(at).All(p => new Rect2(Vector2.Zero, Size).Grow(-Margin).HasPoint(ScreenPoint(p.XCm, p.YCm))))
+        {
+            return;
+        }
+
+        long left = points.Append(at).Min(p => p.XCm);
+        long right = points.Append(at).Max(p => p.XCm);
+        long top = points.Append(at).Min(p => p.YCm);
+        long bottom = points.Append(at).Max(p => p.YCm);
+        double cells = (double)Math.Max(1, Math.Max(right - left, bottom - top)) / WorldScale.CmPerCell;
+        double wanted = Math.Min(Size.X, Size.Y) / 2 / cells;
+        bool fits = wanted >= MapCamera.LocalPixelsPerCell;
+        Camera.LookAt(
+            (fits ? (left + right) / 2.0 : at.XCm) / WorldScale.CmPerCell,
+            (fits ? (top + bottom) / 2.0 : at.YCm) / WorldScale.CmPerCell,
+            Math.Max(Math.Clamp(wanted, MapCamera.LocalPixelsPerCell, LargestScale), Camera.FitPixelsPerCell * 1.25));
+        Redraw();
+    }
+
+    private void Select((int Column, int Row)? cell, ulong? person, ulong? camp)
+    {
+        (Selected, SelectedPerson, SelectedCamp) = (cell, person, camp);
+        if (_host is not null)
+        {
+            ReadRoute(_host.Current);
+        }
+
         _geometry.QueueRedraw();
+        RedrawScene();
+    }
+
+    private void ReadRoute(IWorldView view) =>
+        _route = SelectedPerson is { } id && view.TryPerson(id, out PersonView? person) ? person.Walk : null;
+
+    private bool ReadScene(IWorldView view)
+    {
+        (int left, int top, int right, int bottom) = Camera!.VisibleCells();
+        return _scene.Update(
+            view, Camera.IsLocal ? BoundsCm.OfCells(left, top, right, bottom)
+                : BoundsCm.OfCells(0, 0, view.WidthCells, view.HeightCells), Camera.IsLocal);
     }
 
     public void PanBy(Vector2 pixels)
@@ -172,8 +279,8 @@ public partial class MapCanvas : Control
     }
 
     /// <summary>
-    /// Terrain is the only selectable layer so far. Entities, buildings and infrastructure come before it
-    /// when they exist. A click in the margin leaves the selection alone.
+    /// People come before camps, and camps before terrain. Controls above the map took their own clicks already. A
+    /// click in the margin leaves the selection alone.
     /// </summary>
     private void SelectAt(Vector2 position)
     {
@@ -182,12 +289,31 @@ public partial class MapCanvas : Control
             return;
         }
 
+        if (ReadScene(_host.Current))
+        {
+            _figures = _scene.Figures(_fraction, _replay);
+        }
+
+        if (Picking.Nearest(_figures.Select(f => Box(f.Ids[0], FigureRect(f))), position.X, position.Y) is { } person)
+        {
+            SelectPerson(person);
+            return;
+        }
+
+        if (Picking.Nearest(_scene.Camps.Select(c => Box(c.Id, CampRect(c))), position.X, position.Y) is { } camp)
+        {
+            Select(null, null, camp);
+            return;
+        }
+
         (long x, long y) = Camera.ScreenToCm(position.X, position.Y);
         if (_host.Current.TryCellAtCm(x, y, out int column, out int row))
         {
-            Selected = (column, row);
-            _geometry.QueueRedraw();
+            Select((column, row), null, null);
         }
+
+        static HitBox Box(ulong id, Rect2 rect) =>
+            new(id, rect.GetCenter().X, rect.GetCenter().Y, rect.Size.X + 4, rect.Size.Y + 4);
     }
 
     private void DrawTerrain()
@@ -325,7 +451,9 @@ public partial class MapCanvas : Control
         {
             for (int column = left; column < right; column++)
             {
-                if (!_host.Current.TryCell(column, row, out CellView cell))
+                // A camp has its own label there.
+                if (!_host.Current.TryCell(column, row, out CellView cell)
+                    || _scene.Camps.Any(camp => (camp.Column, camp.Row) == (column, row)))
                 {
                     continue;
                 }
@@ -350,6 +478,242 @@ public partial class MapCanvas : Control
         }
     }
 
+    /// <summary>
+    /// Draws trodden earth between cell centres. It wanders a little, and the same way every time, but its ends stay on
+    /// the centres so that edges join.
+    /// </summary>
+    private void DrawPaths()
+    {
+        const int Steps = 14;
+        if (Camera is null || _scene.Paths.Count == 0)
+        {
+            return;
+        }
+
+        float width = (float)Math.Clamp(Camera.PixelsPerCell * 0.085, 4, 20);
+        List<Vector2[]> lines = [.. _scene.Paths.Select(Line)];
+        foreach ((Color colour, float thickness) in PathStrokes(width))
+        {
+            DrawAll(colour, thickness);
+        }
+
+        // Footprints show from close up.
+        if (width < 7)
+        {
+            return;
+        }
+
+        foreach (Vector2[] line in lines)
+        {
+            for (int i = 1; i < line.Length; i++)
+            {
+                Vector2 along = (line[i] - line[i - 1]).Normalized();
+                Vector2 side = along.Orthogonal() * width * (i % 2 == 0 ? 0.2f : -0.2f);
+                _paths.DrawCircle((line[i] + line[i - 1]) / 2 + side, width * 0.09f, Color.FromHtml("6b4826"), true, -1, true);
+            }
+        }
+
+        void DrawAll(Color colour, float thickness)
+        {
+            foreach (Vector2[] line in lines)
+            {
+                _paths.DrawPolyline(line, colour, thickness, true);
+                _paths.DrawCircle(line[0], thickness / 2, colour, true, -1, true);
+                _paths.DrawCircle(line[^1], thickness / 2, colour, true, -1, true);
+            }
+        }
+
+        Vector2[] Line(WearRow wear)
+        {
+            Vector2 from = ScreenPoint(wear.From.XCm, wear.From.YCm);
+            Vector2 to = ScreenPoint(wear.To.XCm, wear.To.YCm);
+            Vector2 across = (to - from).Normalized().Orthogonal() * width * 0.3f;
+            float phase = (wear.LowCell * 31L + wear.HighCell * 17L) % 628 / 100f;
+            return [.. Enumerable.Range(0, Steps + 1).Select(i =>
+            {
+                float part = (float)i / Steps;
+                float sway = Mathf.Sin(part * 9 + phase) * Mathf.Sin(part * Mathf.Pi);
+                return from.Lerp(to, part) + across * sway;
+            })];
+        }
+    }
+
+    public static void DrawPathSwatch(Control swatch)
+    {
+        foreach ((Color colour, float thickness) in PathStrokes(6))
+        {
+            swatch.DrawRect(new Rect2(0, (swatch.Size.Y - thickness) / 2, swatch.Size.X, thickness), colour);
+        }
+    }
+
+    /// <summary>A dark edge, bare earth and a paler worn middle, from below.</summary>
+    private static (Color Colour, float Width)[] PathStrokes(float width) =>
+    [
+        (Color.FromHtml("4a311c"), width + Mathf.Clamp(width * 0.3f, 2, 4)),
+        (Color.FromHtml("a9783f"), width),
+        (Color.FromHtml("c99c60"), width * 0.45f),
+    ];
+
+    private void DrawCamps()
+    {
+        if (Camera is null)
+        {
+            return;
+        }
+
+        foreach (CampRow camp in _scene.Camps)
+        {
+            Rect2 rect = CampRect(camp);
+            if (!rect.Intersects(new Rect2(Vector2.Zero, Size)))
+            {
+                continue;
+            }
+
+            if (camp.Id == SelectedCamp)
+            {
+                DrawRing(_camps, rect.GetCenter() + new Vector2(0, rect.Size.Y * 0.18f), rect.Size * new Vector2(0.56f, 0.44f));
+            }
+
+            DrawIcon(_camps, MapIcons.Camp, rect);
+            string text = $"Camp, {camp.Residents} {(camp.Residents == 1 ? "person" : "people")}";
+            float y = rect.Position.Y > 1.5f * LabelFontSize ? rect.Position.Y - 5 : rect.End.Y + LabelFontSize;
+            DrawText(_camps, text, new Vector2(rect.GetCenter().X, y));
+        }
+    }
+
+    private void DrawPeople()
+    {
+        if (Camera is not { IsLocal: true })
+        {
+            return;
+        }
+
+        DrawRoute();
+        foreach (Figure figure in _figures.OrderBy(f => f.YCm))
+        {
+            Rect2 rect = FigureRect(figure);
+            if (!rect.Intersects(new Rect2(Vector2.Zero, Size)))
+            {
+                continue;
+            }
+
+            bool isSelected = SelectedPerson is { } person && figure.Ids.Contains(person);
+            if (isSelected)
+            {
+                DrawRing(_people, new Vector2(rect.GetCenter().X, rect.End.Y - rect.Size.Y * 0.09f),
+                    new Vector2(rect.Size.X * 0.5f + 4, rect.Size.Y * 0.2f + 2));
+            }
+
+            DrawIcon(_people, IconOf(figure), rect);
+            if (figure.Ids.Count > 1)
+            {
+                DrawBadge(figure.Ids.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), rect);
+            }
+
+            if (isSelected)
+            {
+                DrawText(_people, $"Person {SelectedPerson}", new Vector2(rect.GetCenter().X, rect.End.Y + LabelFontSize + 3));
+            }
+        }
+    }
+
+    /// <summary>The selected walker's whole route, with a ring at its far end.</summary>
+    private void DrawRoute()
+    {
+        if (_route is not { } walk)
+        {
+            return;
+        }
+
+        // A finished trip stays as a fainter trace until midnight.
+        float strength = walk.Remaining.IsEmpty ? 0.5f : 1;
+        Color light = Color.FromHtml("fff3a8") with { A = strength };
+        Color dark = OutlineColour with { A = 0.7f * strength };
+        for (int i = 1; i < walk.Route.Length; i++)
+        {
+            Vector2 from = ScreenPoint(walk.Route[i - 1].XCm, walk.Route[i - 1].YCm);
+            Vector2 to = ScreenPoint(walk.Route[i].XCm, walk.Route[i].YCm);
+            if (new Rect2(Vector2.Zero, Size).Grow(16).Intersects(new Rect2(from, Vector2.Zero).Expand(to), true))
+            {
+                _people.DrawDashedLine(from, to, dark, 5, 8, true, true);
+                _people.DrawDashedLine(from, to, light, 2.5f, 8, true, true);
+            }
+        }
+
+        Vector2 end = ScreenPoint(walk.Route[^1].XCm, walk.Route[^1].YCm);
+        float radius = (float)Math.Clamp(Camera!.PixelsPerCell * 0.12, 6, 22);
+        _people.DrawArc(end, radius, 0, Mathf.Tau, 40, dark, 5, true);
+        _people.DrawArc(end, radius, 0, Mathf.Tau, 40, light, 2.5f, true);
+    }
+
+    private static MapIcon IconOf(Figure figure) =>
+        figure.Ids.Count > 1 ? MapIcons.Group : figure.IsOut ? MapIcons.Walker : MapIcons.Person;
+
+    /// <summary>Feet on the position, except that people in a camp stand in front of its tents.</summary>
+    private Rect2 FigureRect(Figure figure)
+    {
+        float height = Mathf.Round((float)Math.Clamp(18 + Camera!.PixelsPerCell * 0.11, 19, 44));
+        MapIcon icon = IconOf(figure);
+        var size = new Vector2(Mathf.Round(height * icon.Width / icon.Height), height);
+        (double x, double y) = Camera.CellToScreen(figure.XCm / WorldScale.CmPerCell, figure.YCm / WorldScale.CmPerCell);
+        var feet = new Vector2((float)x, (float)y);
+        if (figure.CampId is not null)
+        {
+            feet.Y += CampSize.Y * 0.42f + height;
+        }
+
+        return new Rect2(feet - new Vector2(size.X / 2, size.Y * 0.91f), size);
+    }
+
+    private Rect2 CampRect(CampRow camp) => new(ScreenPoint(camp.XCm, camp.YCm) - CampSize / 2, CampSize);
+
+    private Vector2 CampSize
+    {
+        get
+        {
+            float width = Mathf.Round((float)Math.Clamp(Camera!.PixelsPerCell * 0.55, 38, 150));
+            return new Vector2(width, Mathf.Round(width * MapIcons.Camp.Height / MapIcons.Camp.Width));
+        }
+    }
+
+    private void DrawIcon(Control layer, MapIcon icon, Rect2 rect)
+    {
+        int width = Mathf.Max(1, Mathf.RoundToInt(rect.Size.X * GetWindow().ContentScaleFactor));
+        layer.DrawTextureRect(_icons.Texture(icon, width), new Rect2(rect.Position.Round(), rect.Size), false);
+    }
+
+    private static void DrawRing(Control layer, Vector2 centre, Vector2 radii)
+    {
+        Vector2[] ring = [.. Enumerable.Range(0, 49).Select(i => centre + Vector2.Right.Rotated(Mathf.Tau * i / 48) * radii)];
+        layer.DrawPolyline(ring, OutlineColour, 5, true);
+        layer.DrawPolyline(ring, Color.FromHtml("fff3a8"), 2.5f, true);
+    }
+
+    /// <summary>A count at the right of a group.</summary>
+    private void DrawBadge(string text, Rect2 rect)
+    {
+        const int FontSize = 13;
+        Font font = GetThemeDefaultFont();
+        float width = font.GetStringSize(text, HorizontalAlignment.Left, -1, FontSize).X + 10;
+        var badge = new Rect2(new Vector2(rect.End.X - 2, rect.GetCenter().Y - 9).Round(), new Vector2(width, 18));
+        _people.DrawStyleBox(new StyleBoxFlat
+        {
+            BgColor = OutlineColour, BorderColor = Color.FromHtml("fbf3dc"), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9,
+            CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+        }, badge);
+        _people.DrawString(font, badge.Position + new Vector2(5, 14), text, HorizontalAlignment.Left, -1, FontSize, Colors.White);
+    }
+
+    private void DrawText(Control layer, string text, Vector2 baselineCentre)
+    {
+        Font font = GetThemeDefaultFont();
+        float width = font.GetStringSize(text, HorizontalAlignment.Left, -1, LabelFontSize).X;
+        Vector2 at = (baselineCentre - new Vector2(width / 2, 0)).Round();
+        layer.DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, LabelFontSize, 5, OutlineColour);
+        layer.DrawString(font, at, text, HorizontalAlignment.Left, -1, LabelFontSize, Colors.White);
+    }
+
     private Vector2 ScreenPoint(long xCm, long yCm)
     {
         (double x, double y) = Camera!.CmToScreen(xCm, yCm);
@@ -363,11 +727,19 @@ public partial class MapCanvas : Control
         return new Rect2((float)x1, (float)y1, (float)(x2 - x1), (float)(y2 - y1));
     }
 
+    private void RedrawScene()
+    {
+        _paths.QueueRedraw();
+        _camps.QueueRedraw();
+        _people.QueueRedraw();
+    }
+
     private void Redraw()
     {
         _terrain.QueueRedraw();
         _geometry.QueueRedraw();
         _labels.QueueRedraw();
+        RedrawScene();
         if (Camera is not null && Camera.PixelsPerCell == _riversScale)
         {
             (double x, double y) = Camera.CellToScreen(0, 0);
