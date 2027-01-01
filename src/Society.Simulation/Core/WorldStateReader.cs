@@ -180,7 +180,7 @@ internal static class WorldStateReader
         TerrainMap terrain = ReadTerrain(ref reader, width, height, payloadBytes);
         reader.EndObject();
         reader.End();
-        return WorldState.Restore(seed, settings, terrain, clock, cursor, nextIds, commands, work, events);
+        return WorldState.Restore(seed, settings, terrain, clock, cursor, nextIds, commands, work, events, [], [], []);
     }
 
     private static SortedDictionary<string, ulong> ReadNextIds(ref CanonicalReader reader)

@@ -6,4 +6,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Society.Tests" />
   </ItemGroup>
+  <!-- One copy of the balance values for the game, the runner and the tests, whatever their working directory. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../data/phase2.json" LogicalName="phase2.json" />
+  </ItemGroup>
 </Project>

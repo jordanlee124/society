@@ -89,6 +89,9 @@ public sealed class WorldHost : IWorldHost
 
         public IReadOnlyList<RiverSegment> Rivers { get; } = world.Terrain.Rivers;
 
+        // Its lists are immutable too.
+        public FoundingView? Founding { get; } = world.Founding;
+
         public bool TryCell(int column, int row, out CellView value) => _terrain.TryCell(column, row, out value);
 
         public bool TryCellAtCm(long xCm, long yCm, out int column, out int row) =>
