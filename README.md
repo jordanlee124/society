@@ -2,7 +2,7 @@
 
 Watch a riverside hamlet grow into a trading capital, then follow a loaf of bread through its fields, mills, markets and kitchens. Society is a planned, observer-led civilisation simulator. Its central question is **why did this place grow, change or disappear?**
 
-**Project stage** · Phase 1 in progress. The [phase brief](docs/phases/01-world.md) records what works so far.
+**Project stage** · Phase 1 is complete. The [phase brief](docs/phases/01-world.md) records what works and how it was checked. Running the game window on Windows is still to be tested.
 
 ## Start here
 

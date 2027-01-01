@@ -23,8 +23,8 @@ public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? sim
     internal Action<string>? BeforeReplace { get; init; }
 
     /// <summary>
-    /// Writes the world's last committed tick, keeping the save it replaces as the backup. Copies a world that was
-    /// only loaded for inspection too, even if this program cannot continue it.
+    /// Writes the world's last committed tick, keeping the save it replaces as the backup. Does not check
+    /// that this program can continue the world, so a host must refuse to save one it only loaded for inspection.
     /// </summary>
     /// <exception cref="InvalidOperationException">The world is part-way through a step.</exception>
     /// <exception cref="SaveException">Nothing was replaced, or only the backup by an equally good newer save.</exception>

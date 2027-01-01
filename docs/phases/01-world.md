@@ -42,3 +42,7 @@ The **coordinator** owns P1.1, the runner, shared interfaces, host adapter, shar
 ## Phase demonstration
 
 Generate, inspect, save, reload and revisit the same river on a recorded seed. Demonstrate identical data in both hosts.
+
+**Status** — Complete on 1 January 2027. Seed 42 was generated and saved by the runner, reopened in the game window, and the river outlet at cell 129,55 matched the runner's query before and after the game saved it. Both hosts reported the same state digest.
+
+**Outstanding** — Windows graphical testing. Windows x64 passes the automated tests and the replay and save comparison, but the Godot window, map drawing and Save and Load controls have only run on Linux x64. Run `MapCheck`, `RiverCheck` and `SaveCheck` from the [README](../../README.md) on a Windows machine with a display.

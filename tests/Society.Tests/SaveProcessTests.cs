@@ -148,6 +148,49 @@ public sealed class SaveProcessTests : IDisposable
         Assert.Equal(unplayable, File.ReadAllBytes(path + ".other-build-1"));
     }
 
+    [Theory]
+    [InlineData]
+    [InlineData("--ticks", "23")]
+    public async Task RunnerWillNotSaveAWorldItCannotContinue(params string[] target)
+    {
+        string path = _folder.File("world.society");
+        string probe = _folder.File("probe.society");
+        await Probe("writer", "write", probe);
+        WorldState world = WorldFixtures.CreateTinyWorld();
+        var slot = new SaveSlot(path);
+        slot.Write(world);
+        new WorldSimulation(world).Run(1);
+        slot.Write(world);
+        string command = _folder.File("command.society");
+        var queued = WorldFixtures.CreateTinyWorld();
+        new WorldSimulation(queued).Run(23);
+        queued.TryEnqueue(new PendingCommand(30, 1, "plough", default));
+        new SaveSlot(command).Write(queued);
+        Dictionary<string, byte[]> before = Files();
+
+        foreach ((string source, string kind) in new[] { (probe, "probe-wake"), (command, "plough") })
+        {
+            foreach (string destination in new[] { path, source, _folder.File("new.society") })
+            {
+                var refused = await Run(["--load", source, .. target, "--save", destination]);
+                Assert.Equal((2, ""), (refused.ExitCode, refused.Output));
+                Assert.Contains(kind, refused.Error);
+            }
+
+            var inspected = await Run(["--load", source, .. target, "--cell", "0,0"]);
+            Assert.Equal((0, ""), (inspected.ExitCode, inspected.Error));
+            Assert.Contains("cell=0,0 tick=23 ", inspected.Output);
+        }
+
+        // The primary, its backup and both sources keep every byte, and nothing else appears.
+        Dictionary<string, byte[]> after = Files();
+        Assert.Equal(before.Keys.Order(), after.Keys.Order());
+        Assert.All(before, file => Assert.Equal(file.Value, after[file.Key]));
+        Assert.Contains(path + ".bak", before.Keys);
+
+        Dictionary<string, byte[]> Files() => Directory.GetFiles(_folder.FullName).ToDictionary(f => f, File.ReadAllBytes);
+    }
+
     [Fact]
     public async Task UnplayableBackupIsNotOffered()
     {
