@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Society.Simulation;
 
 /// <summary>Resolution order within a tick. The numeric order is part of the replay contract.</summary>
@@ -60,6 +62,19 @@ public sealed class StepContext
     public ulong Seed => _world.Seed;
 
     public TerrainMap Terrain => _world.Terrain;
+
+    /// <summary>Settlements in ID order.</summary>
+    public ImmutableArray<Settlement> Settlements => _world.Settlements;
+
+    /// <summary>People in ID order.</summary>
+    public ImmutableArray<Person> People => _world.People;
+
+    public Transport Transport => _world.Transport;
+
+    /// <summary>Commits trips and wear, the people with their new positions, and how they moved in this hour.</summary>
+    /// <param name="motion">In ID order, without those who did not move. Shown by views and never saved.</param>
+    public void Move(Transport transport, ImmutableArray<Person> people, ImmutableArray<WalkRow> motion) =>
+        _world.Move(transport, people, motion);
 
     /// <summary>Changes cells or rivers. The world assigns the next revision.</summary>
     public void ReplaceTerrain(TerrainMap terrain) => _world.ReplaceTerrain(terrain);
@@ -163,7 +178,7 @@ public sealed class WorldSimulation
     /// The rules that the game and the runner share. Register each new system and command handler here, so that both
     /// hosts and their saves agree on what can be continued.
     /// </summary>
-    public static WorldSimulation CreateStandard(WorldState world) => new(world);
+    public static WorldSimulation CreateStandard(WorldState world) => new(world, [new WalkingSystem()]);
 
     public WorldState World { get; }
 

@@ -16,7 +16,7 @@ public class FoundingReadoutTests
     [Fact]
     public void SuccessShowsTheCampItsPresentStockAndWhyTheSiteWon()
     {
-        FoundingText text = FoundingReadout.Describe(Success(Winner, RunnerUp));
+        FoundingText text = FoundingReadout.Describe(Success(Winner, RunnerUp), 3);
 
         Assert.Equal("The founders made camp in year 1, month 2, day 1.", text.Outcome);
         Assert.Equal(
@@ -39,11 +39,11 @@ public class FoundingReadoutTests
     {
         Assert.Equal(
             [("Overall score", "84.2192%"), ("Distance to wood", "200 m")],
-            FoundingReadout.Describe(Success(Winner, null)).Evidence);
+            FoundingReadout.Describe(Success(Winner, null), 3).Evidence);
 
         Assert.Equal(
             ("Equal scores", "Drawn by lot"),
-            FoundingReadout.Describe(Success(Winner, RunnerUp with { FoundingPpm = 842_192 })).Evidence[^1]);
+            FoundingReadout.Describe(Success(Winner, RunnerUp with { FoundingPpm = 842_192 }), 3).Evidence[^1]);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class FoundingReadoutTests
             Facts = new FoundingFacts(0, Stock(0, 0, 0), rejected, null, null), Reason = "no-viable-site",
         };
 
-        FoundingText text = FoundingReadout.Describe(new FoundingView(attempt, [], [], []));
+        FoundingText text = FoundingReadout.Describe(new FoundingView(attempt, [], [], []), 0);
 
         Assert.Equal("The founders found no viable site. No camp was made.", text.Outcome);
         Assert.Equal([("People", "0")], text.Facts);

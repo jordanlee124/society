@@ -1,3 +1,6 @@
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+
 namespace Society.Simulation;
 
 /// <summary>Paces a simulation at one hour per real second.</summary>
@@ -9,13 +12,15 @@ public sealed class WorldHost : IWorldHost
 
     private readonly WorldSimulation _simulation;
     private TimeSpan _outstanding;
+    private MovementIndex _index;
 
     public WorldHost(WorldSimulation simulation)
     {
         ArgumentNullException.ThrowIfNull(simulation);
         simulation.World.ThrowIfFaulted();
         _simulation = simulation;
-        Current = new WorldView(simulation.World);
+        _index = MovementIndex.Of(simulation.World);
+        Current = new WorldView(simulation.World, _index);
     }
 
     public IWorldView Current { get; private set; }
@@ -57,10 +62,27 @@ public sealed class WorldHost : IWorldHost
             StepAndPublish();
             _outstanding -= TimePerTick;
             ticks++;
+            if (Stop is not null)
+            {
+                SetPaused(true);
+                break;
+            }
         }
 
         return ticks;
     }
+
+    public ulong? Watching { get; private set; }
+
+    public WatchStop? Stop { get; private set; }
+
+    public void Watch(ulong personId)
+    {
+        Watching = personId;
+        Stop = null;
+    }
+
+    public void CancelWatch() => Watching = null;
 
     /// <summary>Digests of the latest committed tick, for comparing hosts.</summary>
     public StateDigests Digest() => CanonicalState.Digest(_simulation.World);
@@ -71,10 +93,37 @@ public sealed class WorldHost : IWorldHost
     private void StepAndPublish()
     {
         _simulation.Step();
-        Current = new WorldView(_simulation.World);
+        _index = MovementIndex.Of(_simulation.World, _index);
+        Current = new WorldView(_simulation.World, _index);
+        CheckWatch();
     }
 
-    private sealed class WorldView(WorldState world) : IWorldView
+    private void CheckWatch()
+    {
+        Stop = null;
+        if (Watching is not { } person)
+        {
+            return;
+        }
+
+        ImmutableArray<WalkRow> walks = _simulation.World.Motion;
+        WalkRow? walk = person == 0 ? walks.FirstOrDefault() : walks.FirstOrDefault(w => w.Id == person);
+        if (walk is not null)
+        {
+            Stop = new WatchStop(Current.Tick, walk);
+            Watching = null;
+            return;
+        }
+
+        DispatchView dispatch = Current.Dispatch;
+        bool sent = person == 0 ? dispatch.WalkerIds.Length > 0 : dispatch.WalkerIds.Contains(person);
+        if (dispatch.Tick == Current.Tick && !sent)
+        {
+            Watching = null;
+        }
+    }
+
+    private sealed class WorldView(WorldState world, MovementIndex index) : IWorldView
     {
         // Terrain maps are immutable, so holding one keeps this view fixed at its tick.
         private readonly TerrainMap _terrain = world.Terrain;
@@ -91,6 +140,18 @@ public sealed class WorldHost : IWorldHost
 
         // Its lists are immutable too.
         public FoundingView? Founding { get; } = world.Founding;
+
+        public DispatchView Dispatch => index.Dispatch;
+
+        public QueryPage<PersonRow> PeopleIn(BoundsCm bounds, ulong afterId, int limit) => index.PeopleIn(bounds, afterId, limit);
+
+        public QueryPage<WalkRow> WalksThrough(BoundsCm bounds, ulong afterId, int limit) => index.WalksThrough(bounds, afterId, limit);
+
+        public bool TryPerson(ulong id, [NotNullWhen(true)] out PersonView? person) => index.TryPerson(id, out person);
+
+        public IReadOnlyList<CampRow> CampsIn(BoundsCm bounds) => index.CampsIn(bounds);
+
+        public IReadOnlyList<WearRow> WearIn(BoundsCm bounds) => index.WearIn(bounds);
 
         public bool TryCell(int column, int row, out CellView value) => _terrain.TryCell(column, row, out value);
 

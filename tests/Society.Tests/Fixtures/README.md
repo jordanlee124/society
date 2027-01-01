@@ -2,7 +2,7 @@
 
 `tiny-world-v1.json` was written by hand from the [canonical state rules](../../../docs/simulation-contract.md) before the encoder ran, then hashed with `sha256sum`. It has no trailing newline. Change it only with a schema or rules version bump, a stated cause and a review.
 
-P1.4 raised the rules version to 2, because seeds now generate water, soil, biomes and deposits, and the schema version to 2, because terrain gained `deposits`. River flow then raised both to 3. P2.1 raised both to 4, because history events gained six fields, `settlements` joined the root and `contentDigest` now covers `data/phase2.json`. Each time the fixture was edited without the encoder and hashed again. `v1` in its name is the canonical encoding, which is unchanged.
+P1.4 raised the rules version to 2, because seeds now generate water, soil, biomes and deposits, and the schema version to 2, because terrain gained `deposits`. River flow then raised both to 3. P2.1 raised both to 4, because history events gained six fields, `settlements` joined the root and `contentDigest` now covers `data/phase2.json`. P2.4 raised both to 5, because people walk each day, `transport` joined the root after `terrain` and the catalogue gained `walking`. Each time the fixture was edited without the encoder and hashed again. `v1` in its name is the canonical encoding, which is unchanged.
 
 | Subsystem | Field | Type and order |
 | --- | --- | --- |
@@ -18,3 +18,4 @@ P1.4 raised the rules version to 2, because seeds now generate water, soil, biom
 | terrain | `deposits` | Row, then column. `[column, row, resourceKey, remainingGrams]` |
 | terrain | `revision` | Integer |
 | terrain | `rivers` | Emission order. `[x1Cm, y1Cm, x2Cm, y2Cm, meanFlowLps, dryFlowLps]` |
+| transport | `dispatchTick`, `outcome`, `walkers`, `wear` | Empty here. Walkers by person ID, wear by low cell, then high cell. Fields are in [the walking rules](../../../docs/walking.md#saved-walking-data) |

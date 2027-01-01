@@ -21,5 +21,20 @@
     "woodReachCm": 200000,
     "woodWeightPercent": 20
   },
-  "version": 1
+  "version": 2,
+  "walking": {
+    "adultYears": 18,
+    "dailySeconds": 28800,
+    "departureGapHours": 1,
+    "endHour": 17,
+    "fordSeconds": 120,
+    "nightlyDecay": 2,
+    "pathDiscountPercent": 15,
+    "pathEndsBelow": 6,
+    "pathStartsAt": 12,
+    "startHour": 7,
+    "surveySeconds": 3600,
+    "surveyWalkers": 2,
+    "wearCap": 60
+  }
 }

@@ -9,10 +9,24 @@ public readonly record struct FounderAges(int Mother, int Father, int OlderChild
 /// <summary>How access to wood counts towards a camp site.</summary>
 public sealed record SiteRules(long WoodFullCreditCm, long WoodReachCm, int WoodWeightPercent);
 
+/// <summary>Time budgets, fords and wear for people on foot. Terrain speeds are in <see cref="SiteMap"/>.</summary>
+/// <param name="StartHour">When the day's walkers are chosen and the first leaves.</param>
+/// <param name="EndHour">Nobody walks or works from this hour on.</param>
+/// <param name="DailySeconds">What one person may spend on travel and work in a day.</param>
+/// <param name="SurveyWalkers">Adults sent each day. Each leaves <paramref name="DepartureGapHours"/> after the last.</param>
+/// <param name="PathDiscountPercent">Saved from the walking time of an edge with a path, but not from its fords.</param>
+/// <param name="WearCap">Most passes an edge can hold.</param>
+/// <param name="PathStartsAt">Passes at which wear becomes a path.</param>
+/// <param name="PathEndsBelow">Passes below which a path is lost.</param>
+/// <param name="NightlyDecay">Passes every edge loses at midnight.</param>
+public sealed record WalkingRules(
+    int AdultYears, int StartHour, int EndHour, int DailySeconds, int SurveyWalkers, int DepartureGapHours, int SurveySeconds,
+    int FordSeconds, int PathDiscountPercent, int WearCap, int PathStartsAt, int PathEndsBelow, int NightlyDecay);
+
 /// <summary>The balance values in <c>data/phase2.json</c>, validated.</summary>
 public sealed class Catalogue
 {
-    private const int SupportedVersion = 1;
+    private const int SupportedVersion = 2;
     private const int HouseholdSize = 4;
     private const int MinAdultYears = 18;
     private const int MaxAdultYears = 80;
@@ -23,7 +37,7 @@ public sealed class Catalogue
 
     private Catalogue(
         int version, ImmutableArray<FounderAges> founders, ImmutableSortedDictionary<string, long> stockPerHousehold,
-        long adultDailyMilliRations, long grainGramsPerRation, SiteRules site)
+        long adultDailyMilliRations, long grainGramsPerRation, SiteRules site, WalkingRules walking)
     {
         Version = version;
         Founders = founders;
@@ -31,6 +45,7 @@ public sealed class Catalogue
         AdultDailyMilliRations = adultDailyMilliRations;
         GrainGramsPerRation = grainGramsPerRation;
         Site = site;
+        Walking = walking;
         Digest = CanonicalWriter.Digest(Encode());
     }
 
@@ -53,10 +68,12 @@ public sealed class Catalogue
 
     public SiteRules Site { get; }
 
+    public WalkingRules Walking { get; }
+
     /// <exception cref="FormatException">A field is missing, extra, repeated, of the wrong type or out of range.</exception>
     public static Catalogue Parse(ReadOnlySpan<byte> utf8Json)
     {
-        var root = Fields(ReadDocument(utf8Json), "", "founders", "nutrition", "site", "version");
+        var root = Fields(ReadDocument(utf8Json), "", "founders", "nutrition", "site", "version", "walking");
         int version = (int)Integer(root["version"], "version", SupportedVersion, SupportedVersion);
 
         var founders = Fields(root["founders"], "founders", "agesYears", "stockPerHousehold");
@@ -80,7 +97,31 @@ public sealed class Catalogue
             new SiteRules(
                 fullCredit,
                 Integer(site["woodReachCm"], "site.woodReachCm", fullCredit + 1, long.MaxValue),
-                (int)Integer(site["woodWeightPercent"], "site.woodWeightPercent", 0, 100)));
+                (int)Integer(site["woodWeightPercent"], "site.woodWeightPercent", 0, 100)),
+            WalkingOf(root["walking"]));
+    }
+
+    private static WalkingRules WalkingOf(object value)
+    {
+        const int SecondsPerHour = 3_600;
+        const int MaxWear = 1_000_000;
+        var fields = Fields(
+            value, "walking", "adultYears", "dailySeconds", "departureGapHours", "endHour", "fordSeconds", "nightlyDecay",
+            "pathDiscountPercent", "pathEndsBelow", "pathStartsAt", "startHour", "surveySeconds", "surveyWalkers", "wearCap");
+        // Midnight clears the day's trips, so nobody can be sent then.
+        int start = Number("startHour", 1, 23);
+        int end = Number("endHour", start + 1, 24);
+        int daily = Number("dailySeconds", 1, (end - start) * SecondsPerHour);
+        int walkers = Number("surveyWalkers", 1, 1_000);
+        int gap = Number("departureGapHours", 0, walkers == 1 ? 23 : (end - start - 1) / (walkers - 1));
+        int cap = Number("wearCap", 1, MaxWear);
+        int starts = Number("pathStartsAt", 1, cap);
+        return new WalkingRules(
+            Number("adultYears", 1, MaxAdultYears), start, end, daily, walkers, gap, Number("surveySeconds", 1, daily),
+            Number("fordSeconds", 0, 24 * SecondsPerHour), Number("pathDiscountPercent", 0, 99), cap, starts,
+            Number("pathEndsBelow", 1, starts), Number("nightlyDecay", 1, MaxWear));
+
+        int Number(string key, int min, int max) => (int)Integer(fields[key], $"walking.{key}", min, max);
     }
 
     private static Catalogue LoadEmbedded()
@@ -174,6 +215,21 @@ public sealed class Catalogue
             .Key("woodWeightPercent").Number((long)Site.WoodWeightPercent)
             .EndObject()
             .Key("version").Number((long)Version)
+            .Key("walking").BeginObject()
+            .Key("adultYears").Number((long)Walking.AdultYears)
+            .Key("dailySeconds").Number((long)Walking.DailySeconds)
+            .Key("departureGapHours").Number((long)Walking.DepartureGapHours)
+            .Key("endHour").Number((long)Walking.EndHour)
+            .Key("fordSeconds").Number((long)Walking.FordSeconds)
+            .Key("nightlyDecay").Number((long)Walking.NightlyDecay)
+            .Key("pathDiscountPercent").Number((long)Walking.PathDiscountPercent)
+            .Key("pathEndsBelow").Number((long)Walking.PathEndsBelow)
+            .Key("pathStartsAt").Number((long)Walking.PathStartsAt)
+            .Key("startHour").Number((long)Walking.StartHour)
+            .Key("surveySeconds").Number((long)Walking.SurveySeconds)
+            .Key("surveyWalkers").Number((long)Walking.SurveyWalkers)
+            .Key("wearCap").Number((long)Walking.WearCap)
+            .EndObject()
             .EndObject().ToArray();
     }
 

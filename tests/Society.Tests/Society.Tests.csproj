@@ -23,9 +23,15 @@
     <Compile Include="../../src/Society.Game/Camera/MapCamera.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/CellReadout.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/FoundingReadout.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Interface/Picking.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/SpeedMeter.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Interface/WalkReadout.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Rendering/IntervalClock.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Rendering/LocalScene.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Rendering/RiverStyle.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Rendering/TerrainPalette.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Rendering/WalkReplay.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Rendering/WalkTrack.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Scenes/StartOptions.cs" LinkBase="Game" />
   </ItemGroup>
 </Project>

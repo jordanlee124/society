@@ -6,7 +6,7 @@ These are starting values for playtesting one camp. They describe arrivals carry
 
 ## One source of numbers
 
-P2.1 creates `data/phase2.json` from the following example. After implementation that file owns the values. Embed it in the simulation assembly so the game, runner and tests load the same definitions from any working directory. Use a single immutable validated catalogue. Refuse missing, extra, duplicate, out-of-range or wrongly typed fields before creating a world. Include the file in the [content digest](founding.md#saves-and-replay).
+P2.1 created `data/phase2.json`. P2.4 added `walking` and raised it to version 2. After implementation that file owns the values. Embed it in the simulation assembly so the game, runner and tests load the same definitions from any working directory. Use a single immutable validated catalogue. Refuse missing, extra, duplicate, out-of-range or wrongly typed fields before creating a world. Include the file in the [content digest](founding.md#saves-and-replay).
 
 ```json
 {
@@ -32,15 +32,30 @@ P2.1 creates `data/phase2.json` from the following example. After implementation
     "woodReachCm": 200000,
     "woodWeightPercent": 20
   },
-  "version": 1
+  "version": 2,
+  "walking": {
+    "adultYears": 18,
+    "dailySeconds": 28800,
+    "departureGapHours": 1,
+    "endHour": 17,
+    "fordSeconds": 120,
+    "nightlyDecay": 2,
+    "pathDiscountPercent": 15,
+    "pathEndsBelow": 6,
+    "pathStartsAt": 12,
+    "startHour": 7,
+    "surveySeconds": 3600,
+    "surveyWalkers": 2,
+    "wearCap": 60
+  }
 }
 ```
 
-For this exact example, the [canonical JSON](simulation-contract.md) digest is `7354e46cee4f7b92920ec22248e3ad747d2633e9678c92ba45b24b2faa01fbda`. Test against this value independently of the loader.
+For this exact example, the [canonical JSON](simulation-contract.md) digest is `43d38135330aedeaa70a02a84097af1917d24ca43a771cfc34c3ec32ab4d39e6`. Test against this value independently of the loader.
 
 Each row is one four-person household in ID order. Columns are mother, father, older child, younger child. Children are daughter then son in odd-numbered households and son then daughter in even ones. Parents form a pair, have no recorded ancestors and are unrelated across households. Each child references both parents. All are alive at full health, with no assigned occupation or skill bonus. This fixed roster makes comparisons across terrain seeds meaningful.
 
-Use completed years plus `(37 × personId) mod 365` days at entry, so birthdays do not all fall on 1 January. Require at least one row, adult ages 18–80, children 0–15 in strictly descending age order, and each parent at least 16 full years older than each child after offsets. Require version 1, positive nutrition values, `0 ≤ woodFullCreditCm < woodReachCm`, a weight from 0 to 100 and nonnegative stock. Use checked integer totals. Zero tools is a valid test variant.
+Use completed years plus `(37 × personId) mod 365` days at entry, so birthdays do not all fall on 1 January. Require at least one row, adult ages 18–80, children 0–15 in strictly descending age order, and each parent at least 16 full years older than each child after offsets. Require version 2, positive nutrition values, `0 ≤ woodFullCreditCm < woodReachCm`, a weight from 0 to 100 and nonnegative stock. Use checked integer totals. Zero tools is a valid test variant. The `walking` values are described in the [walking contract](walking.md#time-wear-and-continuity).
 
 ## Opening accounts
 

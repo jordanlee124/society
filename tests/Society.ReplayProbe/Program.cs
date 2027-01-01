@@ -2,6 +2,7 @@ using System.Globalization;
 using Society.Simulation;
 
 // Child process for the P1.6 replay test. See docs/save-contract.md, "Fresh-process test with changing state".
+// The walk commands are the P2.4 replay test of one WalkFixture. See docs/walking.md, "Test-only orders".
 // Prints one line per checkpoint and leaves final.json in the working directory after tick 168.
 const ulong SaveTick = 23;
 const ulong LastTick = 168;
@@ -22,8 +23,26 @@ try
         case ["read", var file]:
             Finish(new SaveSlot(file, Restore).Resume());
             return 0;
+        case ["walk-control", var name] when WalkFixture.Find(name) is { } walk:
+            walk.Finish(walk.Start(), Console.Out);
+            return 0;
+        case ["walk-write", var name, var tick, var file]
+            when WalkFixture.Find(name) is { } walk && ulong.TryParse(tick, NumberStyles.None, CultureInfo.InvariantCulture, out ulong savedTick)
+                && savedTick <= WalkFixture.LastTick:
+            WorldSimulation walker = walk.Start();
+            walker.Run(savedTick);
+            Console.WriteLine(WalkFixture.Describe(walker.World));
+            new SaveSlot(file, walk.Simulation).Write(walker.World);
+            return 0;
+        case ["walk-read", var name, var file] when WalkFixture.Find(name) is { } walk:
+            walk.Finish(new SaveSlot(file, walk.Simulation).Resume(), Console.Out);
+            return 0;
         default:
-            Console.Error.WriteLine("Usage: Society.ReplayProbe control | write FILE | read FILE");
+            Console.Error.WriteLine("""
+                Usage: Society.ReplayProbe control | write FILE | read FILE
+                       Society.ReplayProbe walk-control NAME | walk-write NAME TICK FILE | walk-read NAME FILE
+                NAME is repeat or long. TICK is at most 168, and only a checkpoint of NAME has a line in walk-control to match.
+                """);
             return 2;
     }
 }

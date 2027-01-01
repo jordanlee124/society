@@ -22,11 +22,36 @@ public interface IWorldHost
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The elapsed time is negative.</exception>
     int AdvanceFrame(System.TimeSpan elapsed);
+
+    /// <summary>The person waited for, zero while waiting for anyone, or null when no watch is armed.</summary>
+    ulong? Watching { get; }
+
+    /// <summary>The walk that last fired a watch, or null once the world has moved on or a new watch is armed.</summary>
+    WatchStop? Stop { get; }
+
+    /// <summary>
+    /// Pauses once, right after the next hour in which the person moves. The watch ends by itself if a dispatch does
+    /// not send them. It is never saved and never affects the world.
+    /// </summary>
+    /// <param name="personId">Zero for whoever moves first, with the lowest ID if several do.</param>
+    void Watch(ulong personId);
+
+    void CancelWatch();
 }
 
+/// <summary>The walk that paused the host, in the hour that ended at this tick.</summary>
+public sealed record WatchStop(ulong Tick, WalkRow Walk);
+
 /// <summary>A read-only view of one committed tick.</summary>
+/// <remarks>
+/// Reads by area take half-open bounds, clip them to the map and touch only the nearby part of the world. Pages hold
+/// from 1 to <see cref="MaxPageSize"/> rows in rising ID order, strictly after a cursor that starts at zero. Finish
+/// paging on the view that gave the first page.
+/// </remarks>
 public interface IWorldView
 {
+    const int MaxPageSize = 256;
+
     ulong Tick { get; }
 
     int WidthCells { get; }
@@ -46,4 +71,25 @@ public interface IWorldView
 
     /// <summary>The founding attempt with the records at this tick, or null if the world never had one.</summary>
     FoundingView? Founding { get; }
+
+    /// <summary>Today's dispatch of walkers and why nobody went, if so.</summary>
+    DispatchView Dispatch { get; }
+
+    /// <summary>Living people whose committed position is inside the bounds.</summary>
+    QueryPage<PersonRow> PeopleIn(BoundsCm bounds, ulong afterId, int limit);
+
+    /// <summary>
+    /// People who moved in the last completed hour and whose way crosses the bounds, even if it starts and ends
+    /// outside. Empty after loading.
+    /// </summary>
+    QueryPage<WalkRow> WalksThrough(BoundsCm bounds, ulong afterId, int limit);
+
+    /// <summary>Returns false and null if there is no such person.</summary>
+    bool TryPerson(ulong id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PersonView? person);
+
+    /// <summary>Camps whose centre is inside the bounds, in ID order.</summary>
+    System.Collections.Generic.IReadOnlyList<CampRow> CampsIn(BoundsCm bounds);
+
+    /// <summary>Worn ground crossing the bounds by lower, then higher cell. Includes wear that is not a path yet.</summary>
+    System.Collections.Generic.IReadOnlyList<WearRow> WearIn(BoundsCm bounds);
 }

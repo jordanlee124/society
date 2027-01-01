@@ -98,6 +98,7 @@ public partial class FoundingCheck : Node
         Expect("the failure is explained", Expected.ReplaceLineEndings("\n"), Panel);
         Expect("the section leaves the map its size", mapSize, _map.Canvas.Size);
         await Capture("failed");
+        Expect("a failure has no marker", 0, View.CampsIn(BoundsCm.OfCells(0, 0, View.WidthCells, View.HeightCells)).Count);
         await CheckStepSaveAndLoad("the failure");
     }
 

@@ -11,11 +11,12 @@ public sealed record FoundingText(
 /// <summary>Text for the settlement section, all of it read from the view. Has no Godot types.</summary>
 public static class FoundingReadout
 {
-    public static FoundingText Describe(FoundingView founding)
+    /// <param name="residents">Living residents of every camp, as the view counts them.</param>
+    public static FoundingText Describe(FoundingView founding, int residents)
     {
         FoundingFacts found = founding.Event.Facts
             ?? throw new ArgumentException("A founding event carries its evidence.", nameof(founding));
-        string people = Number(founding.People.Count(person => person.Life == LifeStatus.Alive));
+        string people = Number(residents);
         if (found.Winner is not { } site)
         {
             return new FoundingText(

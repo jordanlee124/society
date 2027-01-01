@@ -85,6 +85,19 @@ clip_contents = true
 layout_mode = 2
 script = ExtResource("2")
 
+[node name="ReplayBanner" type="PanelContainer" parent="Layout/Body/Map"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("panel")
+
+[node name="ReplayText" type="Label" parent="Layout/Body/Map/ReplayBanner"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="Notice" type="PanelContainer" parent="Layout/Body/Map"]
 unique_name_in_owner = true
 visible = false
@@ -125,15 +138,16 @@ theme_override_styles/panel = SubResource("panel")
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="CellTitle" type="Label" parent="Layout/Body/Side/Column"]
+[node name="SelectionTitle" type="Label" parent="Layout/Body/Side/Column"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "Selected cell"
+text = "Selection"
 
 [node name="Hint" type="Label" parent="Layout/Body/Side/Column"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Click the map to inspect a cell."
+text = "Click the map to inspect a cell, a camp or a person."
 autowrap_mode = 2
 
 [node name="Fields" type="HBoxContainer" parent="Layout/Body/Side/Column"]
@@ -148,6 +162,34 @@ layout_mode = 2
 [node name="Values" type="Label" parent="Layout/Body/Side/Column/Fields"]
 unique_name_in_owner = true
 layout_mode = 2
+
+[node name="Walkers" type="VBoxContainer" parent="Layout/Body/Side/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Watch" type="Button" parent="Layout/Body/Side/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+tooltip_text = "Pause right after the next hour in which they walk"
+focus_mode = 0
+text = "Watch survey"
+
+[node name="Replay" type="Button" parent="Layout/Body/Side/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+tooltip_text = "Show the recorded walk again in six seconds. The world stays paused."
+focus_mode = 0
+text = "Replay walk"
+
+[node name="WatchNote" type="Label" parent="Layout/Body/Side/Column"]
+unique_name_in_owner = true
+visible = false
+modulate = Color(1, 1, 1, 0.75)
+layout_mode = 2
+autowrap_mode = 2
 
 [node name="Settlement" type="VBoxContainer" parent="Layout/Body/Side/Column"]
 unique_name_in_owner = true

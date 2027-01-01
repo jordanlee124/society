@@ -32,9 +32,9 @@ public sealed class WorldState
 {
     /// <summary>
     /// Version 2 added terrain deposits in P1.4. Version 3 added flow to river segments. Version 4 added settlements,
-    /// households, people and the longer history record in P2.1.
+    /// households, people and the longer history record in P2.1. Version 5 added transport in P2.4.
     /// </summary>
-    public const int SchemaVersion = 4;
+    public const int SchemaVersion = 5;
 
     private readonly SortedDictionary<string, ulong> _nextIds = new(StringComparer.Ordinal);
     private readonly SortedDictionary<(ulong DueTick, ulong Sequence), PendingCommand> _commands = [];
@@ -85,7 +85,7 @@ public sealed class WorldState
         ulong seed, TerrainSettings? settings, TerrainMap terrain, ulong tick, ulong commandCursor,
         IEnumerable<KeyValuePair<string, ulong>> nextIds, IEnumerable<PendingCommand> commands,
         IEnumerable<ScheduledWork> work, IEnumerable<HistoryEvent> events, ImmutableArray<Settlement> settlements,
-        ImmutableArray<Household> households, ImmutableArray<Person> people)
+        ImmutableArray<Household> households, ImmutableArray<Person> people, Transport transport)
     {
         var world = new WorldState(seed, terrain, settings)
         {
@@ -94,6 +94,7 @@ public sealed class WorldState
             Settlements = settlements,
             Households = households,
             People = people,
+            Transport = transport,
         };
         foreach (var (type, next) in nextIds)
         {
@@ -139,6 +140,15 @@ public sealed class WorldState
 
     /// <summary>People in ID order.</summary>
     public ImmutableArray<Person> People { get; private set; } = [];
+
+    /// <summary>Today's trips and the wear of recent ones.</summary>
+    public Transport Transport { get; private set; } = Transport.Empty;
+
+    /// <summary>
+    /// How people moved in the last step, in ID order, without those who did not. For views only. It is never saved,
+    /// so a loaded world has none.
+    /// </summary>
+    internal ImmutableArray<WalkRow> Motion { get; private set; } = [];
 
     /// <summary>The founding attempt with the current records, or null if this world never had one.</summary>
     public FoundingView? Founding => _events is [{ } first, ..] && FoundingEvents.IsReserved(first.Kind)
@@ -223,11 +233,22 @@ public sealed class WorldState
         }
     }
 
+    internal void Move(Transport transport, ImmutableArray<Person> people, ImmutableArray<WalkRow> motion)
+    {
+        if (!people.Select(p => p.Id).SequenceEqual(People.Select(p => p.Id)))
+        {
+            throw new ArgumentException("Moving people cannot add, remove or reorder them.", nameof(people));
+        }
+
+        (Transport, People, Motion) = (transport, people, motion);
+    }
+
     /// <summary>Marks the state as incomplete until <see cref="CommitTick"/>.</summary>
     internal void BeginTick()
     {
         ThrowIfFaulted();
         _tickOpen = true;
+        Motion = [];
     }
 
     internal void CommitTick(ulong tick)
