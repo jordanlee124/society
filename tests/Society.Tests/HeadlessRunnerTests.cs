@@ -21,6 +21,7 @@ public class HeadlessRunnerTests
         Assert.Contains(" core=", lines[^1]);
         Assert.Contains(" history=", lines[^1]);
         Assert.Contains(" terrain=", lines[^1]);
+        Assert.Contains(" transport=", lines[^1]);
     }
 
     [Fact]

@@ -30,7 +30,7 @@ public class FoundingSaveTests
         WorldState loaded = SaveFiles.RoundTrip(control);
 
         Assert.Equal(FoundingMaps.Text(control), FoundingMaps.Text(loaded));
-        Assert.Equal(["core", "history", "settlements", "terrain"], CanonicalState.Digest(loaded).Subsystems.Select(s => s.Key));
+        Assert.Equal(["core", "history", "settlements", "terrain", "transport"], CanonicalState.Digest(loaded).Subsystems.Select(s => s.Key));
         Assert.Equal(control.People, loaded.People);
         Assert.NotNull(loaded.Founding);
 
@@ -55,15 +55,15 @@ public class FoundingSaveTests
     [Fact]
     public void LaterStockPositionAndHealthAreKeptBesideTheOpeningFacts()
     {
-        WorldState loaded = SaveFiles.Load(Edited("noted",
+        // Since P2.4 a saved position must follow from the walk, so person 1 moves by surveying the forest at tick 8.
+        WorldState loaded = SaveFiles.Load(Edited(FoundingMaps.Text(FoundingMaps.Founded(FoundingMaps.SmallRiver, ticks: 8)),
             "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000,\"grain\":72000,\"tools\":1}",
             "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":0,\"grain\":71999,\"tools\":2}",
-            "\"id\":3,\"life\":\"alive\",\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000,\"yCm\":5000",
-            "\"id\":3,\"life\":\"alive\",\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":29999,\"yCm\":0",
             "\"healthPpm\":1000000,\"householdId\":1,\"id\":4", "\"healthPpm\":0,\"householdId\":1,\"id\":4"));
 
         Assert.Equal([0L, 71_999, 2], loaded.Households[0].Stock.Values);
-        Assert.Equal((29_999L, 0L), (loaded.People[2].XCm, loaded.People[2].YCm));
+        Assert.Equal((25_000L, 5_000L), (loaded.People[0].XCm, loaded.People[0].YCm));
+        Assert.Equal((5_000L, 5_000L), (loaded.People[2].XCm, loaded.People[2].YCm));
         Assert.Equal(0, loaded.People[3].HealthPpm);
         Assert.Equal([288_000L, 864_000, 12], loaded.Founding!.Event.Facts!.OpeningStock.Values);
         Assert.Equal([264_000L, 863_999, 13], WorldState.TotalStock(loaded.Households).Values);
