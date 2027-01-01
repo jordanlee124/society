@@ -15,7 +15,7 @@ Requires Phase 1. Keep task IDs stable. Implement in the order below. Every task
   - **Verify** — Run the [founding checks](../testing.md#p21-founding-checks), including failure, replay and conservation. Confirm the settlement and history records agree. [GitHub Actions](../../.github/workflows/checks.yml) runs the tests on Linux x64 and Windows x64 and continues each system's founded and failed saves on the other. `Checks/FoundingCheck.tscn` passed in a rendered Linux window. The Windows window is still to be tested.
 
 - [ ] **P2.4 — Walking, paths and first visible camp** (after P2.1)
-  - Settle movement costs, crossing geometry, daily availability and wear before implementation. Connect camp to actual resource sites. Track movement, wear and [within-hour routes](../view-contract.md). Schedule a reproducible outward and return trip in a test scenario. Leave goods untouched until P2.2.
+  - Follow the [walking contract](../walking.md) for two daily woodland surveys, fords, time budgets, path wear and saves. Show [within-hour routes](../view-contract.md). P2.2 replaces the surveys with subsistence work. Until then leave goods untouched.
   - **Verify** — Compare used and unused paths, blocked access and a resumed journey. Demonstrate the [camp and walkers](../view-contract.md#p24-first-camp) in a rendered window before integrating subsistence.
 
 - [ ] **P2.2 — Food, fuel and seasons** (after P2.4)
