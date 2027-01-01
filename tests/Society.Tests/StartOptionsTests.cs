@@ -6,11 +6,22 @@ namespace Society.Tests;
 
 public class StartOptionsTests
 {
+    // From P2.4 an ordinary new game has founders.
     [Theory]
     [InlineData]
     [InlineData("--load", "a.society", "--out", "dir")]
-    public void WithoutAScenarioTheGameOpensTheDefaultRegion(params string[] arguments) =>
-        Assert.Equal(new StartOptions(0, 512, 512, new TerrainSettings(), false), StartOptions.Parse(arguments));
+    public void WithoutAScenarioFoundersArriveOnTheDefaultRegion(params string[] arguments) =>
+        Assert.Equal(new StartOptions(0, 512, 512, new TerrainSettings(), true), StartOptions.Parse(arguments));
+
+    [Fact]
+    public void TerrainScenarioLeavesTheLandBare()
+    {
+        StartOptions options = StartOptions.Parse(["--scenario", "terrain", "--seed", "42", "--width", "64", "--height", "48"]);
+        Assert.Equal(new StartOptions(42, 64, 48, new TerrainSettings(), false), options);
+        WorldState world = options.CreateWorld();
+        Assert.Null(world.Founding);
+        Assert.Equal(CanonicalState.Encode(WorldState.Generate(42, 64, 48, new TerrainSettings())), CanonicalState.Encode(world));
+    }
 
     [Fact]
     public void FoundersStartMatchesTheFactory()

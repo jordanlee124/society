@@ -260,8 +260,10 @@ public class FoundingTests
             + "\"healthPpm\":1000000,\"householdId\":1,\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":2,"
             + "\"sex\":\"female\",\"xCm\":5000,\"yCm\":5000},", text);
         Assert.Contains("],\"settlements\":[{\"column\":0,\"foundedTick\":0,\"id\":1,\"row\":0}]},\"terrain\":{", text);
-        Assert.Contains("\"rulesVersion\":4,", text);
-        Assert.Contains("\"schemaVersion\":4,", text);
+        // P2.4 raised both to 5 and added transport, which is empty until the first morning.
+        Assert.Contains("\"rulesVersion\":5,", text);
+        Assert.Contains("\"schemaVersion\":5,", text);
+        Assert.EndsWith(",\"transport\":{\"dispatchTick\":null,\"outcome\":\"pending\",\"walkers\":[],\"wear\":[]}}", text);
     }
 
     [Fact]
