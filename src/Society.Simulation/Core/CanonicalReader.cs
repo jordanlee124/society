@@ -122,6 +122,25 @@ internal ref struct CanonicalReader(ReadOnlySpan<byte> payload)
         return values;
     }
 
+    /// <summary>Reads an array of 32-bit numbers inside an item.</summary>
+    public List<int> Int32Array()
+    {
+        var values = new List<int>();
+        BeginArray();
+        while (!AtArrayEnd())
+        {
+            values.Add(_json.GetInt32());
+        }
+
+        return values;
+    }
+
+    public int? OptionalInt32()
+    {
+        Advance();
+        return _json.TokenType == JsonTokenType.Null ? null : _json.GetInt32();
+    }
+
     /// <summary>Reads an array of references inside an item.</summary>
     public List<EntityRef> ReferenceArray()
     {

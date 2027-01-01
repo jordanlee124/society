@@ -6,7 +6,7 @@ using Society.Simulation;
 const string Usage = """
     Usage:
       Society.Headless [--seed N] [--width N] [--height N] [--coast on|off]
-                       [--scenario founders]
+                       [--scenario founders|terrain]
                        [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
       Society.Headless --fixture tiny [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
       Society.Headless --load FILE [--ticks N] [--every N] [--dump DIR] [--save FILE] [QUERY]
@@ -15,6 +15,8 @@ const string Usage = """
       --coast      give one side of the generated map a coastline (default on)
       --scenario founders
                    start with a group that surveys the map and makes camp, if any site is viable
+      --scenario terrain
+                   start with bare land (the default)
       --ticks N    advance to tick N (default 0, or the saved tick after --load)
       --every N    also report a checkpoint every N ticks from the start (default 0, final tick only)
       --dump DIR   write canonical state for each checkpoint to DIR/tick-N.json
@@ -23,6 +25,7 @@ const string Usage = """
       --cell C,R   QUERY: print a cell and its site data by column and row at the final tick
       --at-cm X,Y  QUERY: print the cell containing a position in centimetres
       --founding   QUERY: print the founding choice, its evidence and the current totals
+      --person ID  QUERY: print a person's activity, trip and time budget
       --compare    list differing fields between two dumped states (exit 1 if any)
     """;
 
@@ -120,6 +123,11 @@ static int Simulate(RunOptions options)
         PrintFounding(view);
     }
 
+    if (options.Person is { } person)
+    {
+        PrintPerson(view, person);
+    }
+
     return 0;
 }
 
@@ -204,6 +212,34 @@ static void PrintFounding(IWorldView view)
             + $"woodPpm={site.WoodPpm} woodDistanceCm={site.WoodDistanceCm}";
 }
 
+static void PrintPerson(IWorldView view, ulong id)
+{
+    DispatchView dispatch = view.Dispatch;
+    Console.WriteLine($"dispatch={dispatch.Outcome} tick={view.Tick} dispatchTick={dispatch.Tick?.ToString(CultureInfo.InvariantCulture) ?? "none"} "
+        + $"walkers={(dispatch.WalkerIds.IsEmpty ? "none" : string.Join(',', dispatch.WalkerIds))}");
+    if (!view.TryPerson(id, out PersonView? person))
+    {
+        Console.WriteLine($"person={id} absent");
+        return;
+    }
+
+    Console.WriteLine($"person={id} activity={person.Activity} position={person.Person.XCm},{person.Person.YCm} "
+        + $"household={person.Person.HouseholdId} camp={person.Camp.Column},{person.Camp.Row}");
+    if (person.Walk is not { } walk)
+    {
+        Console.WriteLine("walk=none");
+        return;
+    }
+
+    Console.WriteLine($"walk={walk.DestinationColumn},{walk.DestinationRow} departTick={walk.DepartTick} "
+        + $"route={Points(walk.Route)} remaining={Points(walk.Remaining)}");
+    Console.WriteLine($"seconds outward={walk.OutwardSeconds} survey={walk.SurveySeconds} trip={walk.TripSeconds} "
+        + $"travelled={walk.TravelledSeconds} surveyed={walk.SurveyedSeconds} used={walk.UsedSeconds} left={walk.LeftSeconds} daily={walk.DailySeconds}");
+
+    static string Points(IReadOnlyCollection<PointCm> points) =>
+        points.Count == 0 ? "none" : string.Join(';', points.Select(p => $"{p.XCm},{p.YCm}"));
+}
+
 static void Report(WorldState world, string? dumpDirectory)
 {
     StateDigests digests = CanonicalState.Digest(world);
@@ -255,6 +291,8 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong? Tick
 
     public bool Founding { get; private init; }
 
+    public ulong? Person { get; private init; }
+
     public string? LoadFile { get; private init; }
 
     public string? SaveFile { get; private init; }
@@ -305,9 +343,10 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong? Tick
                 "--load" => options with { LoadFile = value },
                 "--fixture" when value == "tiny" => options with { UseFixture = true },
                 "--fixture" => throw new ArgumentException($"Unknown fixture {value}."),
-                "--scenario" when value == "founders" => options with { HasFounders = true },
+                "--scenario" when value is "founders" or "terrain" => options with { HasFounders = value == "founders" },
                 "--scenario" => throw new ArgumentException($"Unknown scenario {value}."),
                 "--cell" => options with { Cell = CellIndex(Pair(value)) },
+                "--person" => options with { Person = Unsigned(value) },
                 "--at-cm" => options with { AtCm = Pair(value) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };

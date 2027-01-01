@@ -30,6 +30,7 @@ public static class CanonicalState
             ("history", EncodeHistory(world)),
             ("settlements", EncodeSettlements(world)),
             ("terrain", EncodeTerrain(world.Terrain)),
+            ("transport", EncodeTransport(world.Transport)),
         ];
     }
 
@@ -232,6 +233,52 @@ public static class CanonicalState
                 .Key("foundedTick").Number(settlement.FoundedTick)
                 .Key("id").Number(settlement.Id)
                 .Key("row").Number(settlement.Row)
+                .EndObject();
+        }
+
+        return writer.EndArray().EndObject().ToArray();
+    }
+
+    private static byte[] EncodeTransport(Transport transport)
+    {
+        var writer = new CanonicalWriter().BeginObject()
+            .Key("dispatchTick").Optional(transport.DispatchTick)
+            .Key("outcome").Text(transport.Outcome)
+            .Key("walkers").BeginArray();
+        foreach (Walker walker in transport.Walkers)
+        {
+            writer.BeginObject().Key("cells").BeginArray();
+            foreach (int cell in walker.Cells)
+            {
+                writer.Number(cell);
+            }
+
+            writer.EndArray()
+                .Key("departTick").Number(walker.DepartTick)
+                .Key("edgeElapsedSeconds").Number(walker.EdgeElapsedSeconds)
+                .Key("edgeIndex");
+            (walker.EdgeIndex is { } edge ? writer.Number(edge) : writer.Null()).Key("edgeSeconds").BeginArray();
+            foreach (int seconds in walker.EdgeSeconds)
+            {
+                writer.Number(seconds);
+            }
+
+            writer.EndArray()
+                .Key("personId").Number(walker.PersonId)
+                .Key("stage").Text(walker.Stage)
+                .Key("surveyRemainingSeconds").Number(walker.SurveyRemainingSeconds)
+                .Key("usedSeconds").Number(walker.UsedSeconds)
+                .EndObject();
+        }
+
+        writer.EndArray().Key("wear").BeginArray();
+        foreach (Wear wear in transport.Wear)
+        {
+            writer.BeginObject()
+                .Key("active").Bool(wear.Active)
+                .Key("highCell").Number(wear.HighCell)
+                .Key("lowCell").Number(wear.LowCell)
+                .Key("passes").Number(wear.Passes)
                 .EndObject();
         }
 

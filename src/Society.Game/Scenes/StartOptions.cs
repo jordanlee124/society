@@ -4,8 +4,8 @@ using Society.Simulation;
 namespace Society.Game;
 
 /// <summary>
-/// The world that a new game starts from. Without <c>--scenario</c> it is the runner's default region. With it, the
-/// same options as the runner's choose the land. Has no Godot types.
+/// The world that a new game starts from. Without <c>--scenario</c> founders arrive on the runner's default region. With
+/// it, the same options as the runner's choose the land, and <c>terrain</c> leaves it bare. Has no Godot types.
 /// </summary>
 public sealed record StartOptions(ulong Seed, int Width, int Height, TerrainSettings Settings, bool HasFounders)
 {
@@ -14,7 +14,7 @@ public sealed record StartOptions(ulong Seed, int Width, int Height, TerrainSett
     public static StartOptions Parse(IReadOnlyList<string> arguments)
     {
         var options = new StartOptions(
-            0, WorldScale.RegionCellsPerSide, WorldScale.RegionCellsPerSide, new TerrainSettings(), false);
+            0, WorldScale.RegionCellsPerSide, WorldScale.RegionCellsPerSide, new TerrainSettings(), true);
         if (!arguments.Contains("--scenario"))
         {
             return options;
@@ -26,7 +26,7 @@ public sealed record StartOptions(ulong Seed, int Width, int Height, TerrainSett
                 ? arguments[i + 1] : throw new ArgumentException($"{arguments[i]} needs a value.");
             options = (arguments[i], value) switch
             {
-                ("--scenario", "founders") => options with { HasFounders = true },
+                ("--scenario", "founders" or "terrain") => options with { HasFounders = value == "founders" },
                 ("--scenario", _) => throw new ArgumentException($"Unknown scenario {value}."),
                 ("--seed", _) when ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong seed) =>
                     options with { Seed = seed },

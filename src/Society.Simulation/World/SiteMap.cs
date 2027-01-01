@@ -156,7 +156,7 @@ public sealed class SiteMap
     }
 
     /// <summary>Cover sets the pace on level ground. A slope of 25% doubles the time.</summary>
-    private static int? WalkSeconds(CellView cell, long slopePpm)
+    internal static int? WalkSeconds(CellView cell, long slopePpm)
     {
         if (cell.IsOpenWater || slopePpm > MaxWalkableSlopePpm)
         {
@@ -176,7 +176,7 @@ public sealed class SiteMap
         return (int)(LevelWalkSeconds * coverPercent * (PpmAccrual.Scale + 4 * slopePpm) / (100 * PpmAccrual.Scale));
     }
 
-    private static RiverCrossing Crossing(RiverSegment? river, long slopePpm) => river switch
+    internal static RiverCrossing Crossing(RiverSegment? river, long slopePpm) => river switch
     {
         null or { Regime: RiverRegime.DryBed } => RiverCrossing.None,
         { WidthCm: >= HardCrossingWidthCm } => RiverCrossing.Hard,

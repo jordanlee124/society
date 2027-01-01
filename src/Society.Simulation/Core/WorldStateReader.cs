@@ -195,13 +195,15 @@ internal static class WorldStateReader
         {
             reader.Section("history.events");
             SettlementReader.CheckEvidence(founding.Facts!, terrain, seed);
-            reader.Section("terrain");
         }
 
+        Transport transport = TransportReader.Read(ref reader);
+        TransportReader.Check(transport, terrain, settlements, people, clock);
+        reader.Section("transport");
         reader.EndObject();
         reader.End();
         return WorldState.Restore(seed, settings, terrain, clock, cursor, nextIds, commands, work, events,
-            settlements, households, people);
+            settlements, households, people, transport);
 
         // Records run from ID 1 without gaps, as CheckFounding required.
         void RequireIssued(string type, int count) => Require(
