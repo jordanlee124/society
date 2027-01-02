@@ -24,6 +24,7 @@ public partial class MapCanvas : Control
 
     // The layers are separate so that each redraws as one canvas item. Only people redraw while someone walks.
     private readonly Control _terrain = Layer("Terrain");
+    private readonly Control _land = Layer("Land");
     private readonly Node2D _rivers = new() { Name = "Rivers" };
     private readonly Control _paths = Layer("Paths");
     private readonly Control _geometry = Layer("Geometry");
@@ -54,14 +55,22 @@ public partial class MapCanvas : Control
     /// <summary>Null until a world is attached.</summary>
     public MapCamera? Camera { get; private set; }
 
-    /// <summary>The selected cell. At most one of the cell, person and camp is selected.</summary>
+    /// <summary>The selected cell. At most one of the cell, person, camp and household is selected.</summary>
     public (int Column, int Row)? Selected { get; private set; }
 
     public ulong? SelectedPerson { get; private set; }
 
     public ulong? SelectedCamp { get; private set; }
 
-    /// <summary>How often people, camps and paths were read from a view.</summary>
+    /// <summary>A household has no place of its own. The map outlines its field, if it has one.</summary>
+    public ulong? SelectedHousehold { get; private set; }
+
+    /// <summary>The fields in view at local zoom, for checking the picture.</summary>
+    public IReadOnlyList<FieldView> ShownFields => _scene.Fields;
+
+    public IReadOnlyList<ThinWood> ShownThinWoods => _scene.ThinWoods;
+
+    /// <summary>How often people, camps, paths, fields and woods were read from a view.</summary>
     public int SceneReads => _scene.Reads;
 
     public IReadOnlySet<string> BiomeKeys { get; private set; } = new HashSet<string>();
@@ -76,13 +85,14 @@ public partial class MapCanvas : Control
     {
         _terrain.TextureFilter = TextureFilterEnum.Nearest;
         _terrain.Draw += DrawTerrain;
+        _land.Draw += DrawLand;
         _rivers.Draw += DrawRivers;
         _geometry.Draw += DrawGeometry;
         _labels.Draw += DrawLabels;
         _paths.Draw += DrawPaths;
         _camps.Draw += DrawCamps;
         _people.Draw += DrawPeople;
-        foreach (CanvasItem layer in new CanvasItem[] { _terrain, _rivers, _paths, _geometry, _labels, _camps, _people })
+        foreach (CanvasItem layer in new CanvasItem[] { _terrain, _land, _rivers, _paths, _geometry, _labels, _camps, _people })
         {
             AddChild(layer);
             (layer as Control)?.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -102,7 +112,7 @@ public partial class MapCanvas : Control
         _texture = null;
         _press = null;
         _dragging = false;
-        (Selected, SelectedPerson, SelectedCamp) = (null, null, null);
+        (Selected, SelectedPerson, SelectedCamp, SelectedHousehold) = (null, null, null, null);
         _scene.Clear();
         (_figures, _fraction, _replay, _route) = ([], null, null, null);
         Camera = new MapCamera(host.Current.WidthCells, host.Current.HeightCells);
@@ -159,6 +169,7 @@ public partial class MapCanvas : Control
         }
 
         ReadRoute(view);
+        _geometry.QueueRedraw();
         RedrawScene();
     }
 
@@ -166,9 +177,13 @@ public partial class MapCanvas : Control
     public Vector2? FigureCentre(ulong id) => Camera is { IsLocal: true }
         && _figures.FirstOrDefault(f => f.Ids.Contains(id)) is { } figure ? FigureRect(figure).GetCenter() : null;
 
-    public void ClearSelection() => Select(null, null, null);
+    public void ClearSelection() => Select(null, null, null, null);
 
-    public void SelectPerson(ulong id) => Select(null, id, null);
+    public void SelectPerson(ulong id) => Select(null, id, null, null);
+
+    public void SelectCamp(ulong id) => Select(null, null, id, null);
+
+    public void SelectHousehold(ulong id) => Select(null, null, null, id);
 
     /// <summary>Brings a walk into view at local zoom, unless all of it can be seen already.</summary>
     /// <param name="at">Kept in view if the walk is too long to fit.</param>
@@ -200,9 +215,9 @@ public partial class MapCanvas : Control
         Redraw();
     }
 
-    private void Select((int Column, int Row)? cell, ulong? person, ulong? camp)
+    private void Select((int Column, int Row)? cell, ulong? person, ulong? camp, ulong? household)
     {
-        (Selected, SelectedPerson, SelectedCamp) = (cell, person, camp);
+        (Selected, SelectedPerson, SelectedCamp, SelectedHousehold) = (cell, person, camp, household);
         if (_host is not null)
         {
             ReadRoute(_host.Current);
@@ -306,14 +321,14 @@ public partial class MapCanvas : Control
 
         if (Picking.Nearest(_scene.Camps.Select(c => Box(c.Id, CampRect(c))), position.X, position.Y) is { } camp)
         {
-            Select(null, null, camp);
+            SelectCamp(camp);
             return;
         }
 
         (long x, long y) = Camera.ScreenToCm(position.X, position.Y);
         if (_host.Current.TryCellAtCm(x, y, out int column, out int row))
         {
-            Select((column, row), null, null);
+            Select((column, row), null, null, null);
         }
 
         static HitBox Box(ulong id, Rect2 rect) =>
@@ -333,6 +348,26 @@ public partial class MapCanvas : Control
             _texture, ScreenRect(left, top, right, bottom), new Rect2(left, top, right - left, bottom - top));
     }
 
+    private void DrawLand()
+    {
+        if (_host is null || Camera is not { IsLocal: true })
+        {
+            return;
+        }
+
+        foreach (ThinWood wood in _scene.ThinWoods)
+        {
+            LandPainter.DrawThinWood(
+                _land, ScreenRect(wood.Column, wood.Row, wood.Column + 1, wood.Row + 1),
+                wood.Row * _host.Current.WidthCells + wood.Column, wood.Lost);
+        }
+
+        foreach (FieldView field in _scene.Fields)
+        {
+            LandPainter.DrawField(_land, ScreenRect(field.Column, field.Row, field.Column + 1, field.Row + 1), field.Field);
+        }
+    }
+
     private void DrawGeometry()
     {
         if (_host is null || Camera is null)
@@ -340,7 +375,17 @@ public partial class MapCanvas : Control
             return;
         }
 
+        if (SelectedHousehold is { } household && _scene.Fields.FirstOrDefault(f => f.Field.HouseholdId == household) is { } owned)
+        {
+            Outline(owned.Column, owned.Row);
+        }
+
         if (Selected is var (column, row))
+        {
+            Outline(column, row);
+        }
+
+        void Outline(int column, int row)
         {
             // Drawn inside the cell so that a cell on the map edge keeps its whole outline.
             Rect2 cell = ScreenRect(column, row, column + 1, row + 1);
@@ -450,6 +495,7 @@ public partial class MapCanvas : Control
         }
 
         // Camps with the label below them, paths and the selected route need the room.
+        Dictionary<(int, int), ulong> owners = _scene.Fields.ToDictionary(f => (f.Column, f.Row), f => f.Field.HouseholdId);
         HashSet<(long Column, long Row)> used =
         [
             .. _scene.Camps.SelectMany(camp => new[] { ((long)camp.Column, (long)camp.Row), (camp.Column, camp.Row + 1L) }),
@@ -478,7 +524,7 @@ public partial class MapCanvas : Control
                 float y = Mathf.Clamp(
                     whole.Position.Y + whole.Size.Y * 0.25f, rect.Position.Y + 1.5f * LabelFontSize, rect.End.Y - 8);
                 var baseline = new Vector2(rect.Position.X, y);
-                string text = CellReadout.Name(cell.BiomeKey);
+                string text = owners.TryGetValue((column, row), out ulong owner) ? $"Field {owner}" : CellReadout.Name(cell.BiomeKey);
                 _labels.DrawStringOutline(
                     font, baseline, text, HorizontalAlignment.Center, rect.Size.X, LabelFontSize, 5, OutlineColour);
                 _labels.DrawString(
@@ -747,6 +793,7 @@ public partial class MapCanvas : Control
 
     private void RedrawScene()
     {
+        _land.QueueRedraw();
         _labels.QueueRedraw();
         _paths.QueueRedraw();
         _camps.QueueRedraw();

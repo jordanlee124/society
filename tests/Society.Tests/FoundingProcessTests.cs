@@ -24,9 +24,12 @@ public sealed class FoundingProcessTests : IDisposable
         string[] region = ["--scenario", "founders", "--seed", $"{seed}", "--width", $"{width}", "--height", $"{height}"];
         var control = await Run([.. region, "--ticks", "168", "--founding", "--dump", _folder.File("control")]);
         Assert.Equal((0, ""), (control.ExitCode, control.Error));
-        Assert.Equal(Report(survey, 168), FoundingLines(control.Output));
+        string[] later = FoundingLines(control.Output);
+        // By then the camp has worked and eaten, so its stock only has to agree between the runs.
+        Assert.Equal(Report(survey, 168)[..^1], later[..^1]);
+        Assert.StartsWith($"current tick=168 settlements={(succeeds ? 1 : 0)} ", later[^1]);
 
-        foreach (int tick in new[] { 0, 23 })
+        foreach (int tick in new[] { 0, 6 })
         {
             string save = _folder.File($"{tick}.society");
             string direct = _folder.File($"direct-{tick}");
@@ -38,19 +41,18 @@ public sealed class FoundingProcessTests : IDisposable
             Assert.All([writer, query, resumed], r => Assert.Equal((0, ""), (r.ExitCode, r.Error)));
             Assert.Equal(Report(survey, tick), FoundingLines(writer.Output));
             Assert.Equal(Report(survey, tick), FoundingLines(query.Output));
-            Assert.Equal(Report(survey, 168), FoundingLines(resumed.Output));
+            Assert.Equal(later, FoundingLines(resumed.Output));
             Assert.Equal(await Read($"direct-{tick}/tick-{tick}.json"), await Read($"loaded-{tick}/tick-{tick}.json"));
             string final = await Read($"loaded-{tick}/tick-168.json");
             Assert.Equal(await Read("control/tick-168.json"), final);
             Assert.Equal(2, final.Split(succeeds ? "\"settlement-founded\"" : "\"founding-failed\"").Length);
-            Assert.Equal(2, final.Split("\"kind\":").Length);
         }
     }
 
     [Fact]
     public async Task ReportsHaveTheDocumentedLines()
     {
-        string river = Save("river", FoundingMaps.Founded(FoundingMaps.SmallRiver, ticks: 23));
+        string river = Save("river", FoundingMaps.Founded(FoundingMaps.SmallRiver, ticks: 6));
         string lone = Save("lone", FoundingMaps.Founded(FoundingMaps.OneSurvivor));
         string sea = Save("sea", FoundingMaps.Founded(FoundingMaps.AllSea));
 
@@ -59,20 +61,20 @@ public sealed class FoundingProcessTests : IDisposable
         [
             "founding=settlement-founded reason=best-viable-site tick=0 settlement=1 cell=0,0 eligible=3",
             "rejected water=0 ground=0 occupied=0 no-water=0 no-wood=0",
-            "opening firewood=288000 grain=864000 tools=12",
+            "opening firewood=288000 fish=0 foraged-food=0 grain=1728000 tools=12",
             "winner=0,0 foundingPpm=744000 geographyPpm=680000 waterPpm=1000000 foodPpm=600000 groundPpm=1000000 tradePpm=0 floodRiskPpm=0 woodPpm=1000000 woodDistanceCm=20000",
             "runnerUp=1,0 foundingPpm=732000 geographyPpm=665000 waterPpm=950000 foodPpm=600000 groundPpm=1000000 tradePpm=0 floodRiskPpm=0 woodPpm=1000000 woodDistanceCm=10000",
-            "current tick=23 settlements=1 households=12 people=48 firewood=288000 grain=864000 tools=12",
+            "current tick=6 settlements=1 households=12 people=48 firewood=288000 fish=0 foraged-food=0 grain=1728000 tools=12",
         ], FoundingLines(founded.Output));
         Assert.Equal("runnerUp=none", FoundingLines((await Run("--load", lone, "--founding")).Output)[4]);
         Assert.Equal(
         [
             "founding=founding-failed reason=no-viable-site tick=0 settlement=none cell=none eligible=0",
             "rejected water=6 ground=0 occupied=0 no-water=0 no-wood=0",
-            "opening firewood=0 grain=0 tools=0",
+            "opening firewood=0 fish=0 foraged-food=0 grain=0 tools=0",
             "winner=none",
             "runnerUp=none",
-            "current tick=0 settlements=0 households=0 people=0 firewood=0 grain=0 tools=0",
+            "current tick=0 settlements=0 households=0 people=0 firewood=0 fish=0 foraged-food=0 grain=0 tools=0",
         ], FoundingLines((await Run("--load", sea, "--founding")).Output));
         Assert.DoesNotContain("founding=", (await Run("--load", river)).Output);
     }
@@ -129,7 +131,7 @@ public sealed class FoundingProcessTests : IDisposable
     private static string[] Report(FoundingSurvey survey, int tick)
     {
         int camps = survey.Winner is null ? 0 : 1;
-        string stock = $"firewood={288_000 * camps} grain={864_000 * camps} tools={12 * camps}";
+        string stock = $"firewood={288_000 * camps} fish=0 foraged-food=0 grain={1_728_000 * camps} tools={12 * camps}";
         return
         [
             survey.Winner is { } camp

@@ -2,7 +2,8 @@ using System.Globalization;
 using Society.Simulation;
 
 // Child process for the P1.6 replay test. See docs/save-contract.md, "Fresh-process test with changing state".
-// The walk commands are the P2.4 replay test of one WalkFixture. See docs/walking.md, "Test-only orders".
+// The walk commands are the replay test of one WalkFixture, for P2.4 walks and P2.2 camps. See docs/walking.md,
+// "Test-only orders", and docs/subsistence.md, "Worked camp". Trial has the long P2.2 runs, which no test starts.
 // Prints one line per checkpoint and leaves final.json in the working directory after tick 168.
 const ulong SaveTick = 23;
 const ulong LastTick = 168;
@@ -27,21 +28,29 @@ try
             walk.Finish(walk.Start(), Console.Out);
             return 0;
         case ["walk-write", var name, var tick, var file]
-            when WalkFixture.Find(name) is { } walk && ulong.TryParse(tick, NumberStyles.None, CultureInfo.InvariantCulture, out ulong savedTick)
-                && savedTick <= WalkFixture.LastTick:
+            when WalkFixture.Find(name) is { } walk && TryNumber(tick, out ulong savedTick)
+                && savedTick <= walk.LastTick:
             WorldSimulation walker = walk.Start();
             walker.Run(savedTick);
             Console.WriteLine(WalkFixture.Describe(walker.World));
-            new SaveSlot(file, walk.Simulation).Write(walker.World);
+            walk.Slot(file).Write(walker.World);
             return 0;
         case ["walk-read", var name, var file] when WalkFixture.Find(name) is { } walk:
-            walk.Finish(new SaveSlot(file, walk.Simulation).Resume(), Console.Out);
+            walk.Finish(walk.Slot(file).Resume(), Console.Out);
+            return 0;
+        case ["trial", var number, "normal" or "unsown", "keyed" or "dry"] when TryNumber(number, out ulong seed):
+            Trial.Run(seed, args[2] == "normal", args[3] == "dry", Console.Out);
+            return 0;
+        case ["search", var number] when TryNumber(number, out ulong seed):
+            Trial.Search(seed, Console.Out);
             return 0;
         default:
-            Console.Error.WriteLine("""
+            Console.Error.WriteLine($"""
                 Usage: Society.ReplayProbe control | write FILE | read FILE
                        Society.ReplayProbe walk-control NAME | walk-write NAME TICK FILE | walk-read NAME FILE
-                NAME is repeat or long. TICK is at most 168, and only a checkpoint of NAME has a line in walk-control to match.
+                       Society.ReplayProbe trial SEED normal|unsown keyed|dry | search SEED
+                NAME is {string.Join(", ", WalkFixture.Names)}. TICK is at most the last tick of NAME, and only a checkpoint of
+                NAME has a line in walk-control to match.
                 """);
             return 2;
     }
@@ -51,6 +60,9 @@ catch (SaveException error)
     Console.Error.WriteLine($"error: {error.Message}");
     return 2;
 }
+
+static bool TryNumber(string text, out ulong number) =>
+    ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
 
 static WorldSimulation Restore(WorldState world) => Simulation(world, ProbeSystem.RestoreAccumulator(world));
 

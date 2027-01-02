@@ -7,9 +7,10 @@ namespace Society.Tests;
 public class CanonicalStateTests
 {
     // Computed with sha256sum from the hand-written fixture, not by the encoder.
-    // P2.4 changed Root and Core, through schema 5, rules 5 and the catalogue, and added Transport. The others are unchanged.
-    private const string Root = "6b047c5eb6fb0c1c89b3097414dbc31d639101a024c63b6d9520fdd311a70934";
-    private const string Core = "a888c141a3f377fd3270bf21eead0e5441d50b3dc99e379f0b08e127c1ec10dd";
+    // P2.2 changed Root and Core, through schema 6, rules 6 and the catalogue, and added Environment. The others are unchanged.
+    private const string Root = "a584998c27e134b36be7ff5e562f66c3766d15552456d78d17c84ca7e9e56117";
+    private const string Core = "cd1da92aad8101dfed5de35ef964023090f9f2cdacc73f7d3b9264aa49226773";
+    private const string Environment = "4dc20d9470e7594eb5bce159841b06c472e01ecd237a7849100d7d59ba3809d2";
     private const string History = "fbf3277138db0d8d743f5b6d5d4708ff72f4b3b7bfb715ec953b6b5b9705f5ae";
     private const string Settlements = "00edb918461d8e7933a94944f553d262429bf454b5328c95461521905b8a7a61";
     private const string Terrain = "a8ef41a9c94aabac11da60dc5a03caeb64da38942a1cd6debb5f4bc5caf3dddb";
@@ -33,8 +34,8 @@ public class CanonicalStateTests
 
         Assert.Equal(2UL, digests.Tick);
         Assert.Equal(Root, digests.Root);
-        Assert.Equal(["core", "history", "settlements", "terrain", "transport"], digests.Subsystems.Select(s => s.Key));
-        Assert.Equal([Core, History, Settlements, Terrain, Transport], digests.Subsystems.Select(s => s.Value));
+        Assert.Equal(["core", "environment", "history", "settlements", "terrain", "transport"], digests.Subsystems.Select(s => s.Key));
+        Assert.Equal([Core, Environment, History, Settlements, Terrain, Transport], digests.Subsystems.Select(s => s.Value));
     }
 
     [Fact]
