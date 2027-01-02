@@ -156,7 +156,8 @@ public partial class SubsistenceCheck : Node
             {
                 // Just inside the left edge, before the first row of plants.
                 Vector2 inside = Canvas.GlobalPosition + ScreenOfCell(field.Column + part.X, field.Row + part.Y + part.Height / 2) + new Vector2(1, 0);
-                if (part.Width * scale > 6)
+                // On a small cell the selection frame covers that place.
+                if (part.Width * scale > 30)
                 {
                     Expect($"{part.Look} ground at {scale} px", FieldPicture.Entries[(int)part.Look].Ground.ToString("x6"),
                         image.GetPixelv((Vector2I)inside).ToHtml(false));

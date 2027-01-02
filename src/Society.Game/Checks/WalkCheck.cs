@@ -215,7 +215,8 @@ public partial class WalkCheck : Node
 
         WearRow[] paths = [.. View.WearIn(Everywhere).Where(wear => wear.IsPath)];
         Expect("a path formed", true, paths.Length > 0);
-        Expect("at the wear that makes one", Catalogue.Current.Walking.PathStartsAt, paths.Max(p => p.Passes));
+        // Many can pass in one hour, so the wear may already be above the threshold.
+        Expect("with enough wear for each", true, paths.All(p => p.Passes >= Catalogue.Current.Walking.PathStartsAt));
         GD.Print($"first path at tick {View.Tick}: " + string.Join("; ", paths.Select(p => $"{p.From.XCm},{p.From.YCm}-{p.To.XCm},{p.To.YCm} passes={p.Passes}")));
         Canvas.ClearSelection();
         PointCm end = paths[0].To;
