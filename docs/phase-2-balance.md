@@ -70,7 +70,7 @@ These are the P2.4 accounts. For P2.2 use the [next version](#p22-catalogue-for-
 
 ## P2.2 catalogue for implementation
 
-This is the complete proposed replacement for version 2 when [subsistence](subsistence.md) lands. Keep the embedded file and its tests at v2 until the loader, records and fixtures change together. The v2 opening accounts above remain the P2.4 baseline. **All v3 balance values are playtest defaults.** The [two-year budget](subsistence.md#two-year-budget) explains the larger grain reserve.
+This is the complete proposed replacement for version 2 when [subsistence](subsistence.md) lands. Keep the embedded file and its tests at v2 until the loader, records and fixtures change together. The v2 opening accounts above remain the P2.4 baseline. **Opening grain is fixed at 144 kg per household for P2.2.** Other values are playtest defaults. See the [two-year budget](subsistence.md#two-year-budget) for the trade-off between seed and meals.
 
 ```json
 {
@@ -83,6 +83,7 @@ This is the complete proposed replacement for version 2 when [subsistence](subsi
     "maxSlopeExclusivePpm": 150000,
     "minFertilityPpm": 400000,
     "normalGramsPerM2": 120,
+    "preferredWalkSeconds": 1800,
     "seedGramsPerM2": 15,
     "sowMonth": 4,
     "sowSecondsPerM2": 90,
@@ -109,7 +110,7 @@ This is the complete proposed replacement for version 2 when [subsistence](subsi
       "firewood": 24000,
       "fish": 0,
       "foraged-food": 0,
-      "grain": 216000,
+      "grain": 144000,
       "tools": 1
     }
   },
@@ -123,13 +124,16 @@ This is the complete proposed replacement for version 2 when [subsistence](subsi
     "grainLossPpmPerMonth": 10000,
     "olderChildMilliRations": 700,
     "olderChildUnderYears": 14,
-    "shortageDays": 3,
+    "seedReleaseAfterMisses": 3,
     "smallChildMilliRations": 500,
     "smallChildUnderYears": 5
   },
   "records": {
     "days": 90,
-    "months": 24
+    "months": 24,
+    "shortageRecoveryDays": 30,
+    "shortageStartDays": 3,
+    "shortageWindowDays": 30
   },
   "site": {
     "woodFullCreditCm": 50000,
@@ -176,9 +180,19 @@ This is the complete proposed replacement for version 2 when [subsistence](subsi
 }
 ```
 
-For this v3 object the canonical digest is `53767da4c8c56a016cf3333a1dbcfe81ac8c4613f30c93cf4732dfa1070ce851`. One household arrives with 216 kg of grain including up to 45 kg for seed. The camp arrives with 2,592 kg of grain, 288 kg of firewood, 12 tools and no fish or gathered food. This is 90 days at 48 adult portions, or 108 days at the opening age mix, before any sowing, spoilage or birthdays.
+For this v3 object the canonical digest is `6ebe156e4ba217e77ba5b6f5e6465937f45623f6ce317981f3d5321ca3eaffc4`. Each household brings 144 kg of grain. That covers the original 72 kg for food, up to 45 kg for sowing and a 27 kg margin. All three come from one stock.
 
-Keep v2 validation for surviving keys. Reject any missing or extra key including the three obsolete survey controls. Use signed 64-bit grams, signed 32-bit other settings and checked wide products. All seasonal lists have four entries in winter, spring, summer, autumn order. Require positive rates, needs, durations, capacities and retention limits. Permit zero opening quantities, zero regrowth and zero loss. Temperature offsets can be signed. Require each grams-per-ration setting to divide 12,000, rising age cutoffs and portions, bounded ppm (0–1,000,000), ordered crop months within their specified seasons, rain shares totalling 100, and rain limits bracketing 100. Require the rain credit cap between 100 and the maximum. Require area 1–10,000 m², enough capacity to carry seed for one square metre, a fresh buffer no longer than shelf life and an adult ration of 1,000 milli-rations. Reject overflows in total opening stock, per-trip production, crop output or meal conversion. The one-row and zero-tool fixtures use their own matching catalogue digests.
+| Opening v3 stock | Per household | Camp |
+| --- | ---: | ---: |
+| Grain | 144 kg | 1,728 kg |
+| Of which seed can be protected | up to 45 kg | up to 540 kg |
+| Firewood | 24 kg | 288 kg |
+| Tools | 1 | 12 |
+| Fish and foraged food | 0 | 0 |
+
+All the grain together supplies 2,880 adult rations, or 60 days at 48 adult portions and 72 days at the opening age mix. Protecting the full seed allowance leaves 1,188 kg for meals, or 49.5 days at 40 rations a day. These comparisons ignore spoilage and birthdays.
+
+Keep v2 validation for surviving keys. Reject any missing or extra key including the three obsolete survey controls. Use signed 64-bit grams, signed 32-bit other settings and checked wide products. All seasonal lists have four entries in winter, spring, summer, autumn order. Require positive rates, needs, durations, capacities and retention limits. Permit zero opening quantities, zero regrowth and zero loss. Temperature offsets can be signed. Require each grams-per-ration setting to divide 12,000, rising age cutoffs and portions, bounded ppm (0–1,000,000), ordered crop months within their specified seasons, rain shares totalling 100, and rain limits bracketing 100. Require the rain credit cap between 100 and the maximum. Require area 1–10,000 m², enough capacity to carry seed for one square metre, a fresh buffer no longer than shelf life and an adult ration of 1,000 milli-rations. Reject overflows in total opening stock, per-trip production, crop output or meal conversion. Require a positive field preference time and `1 ≤ shortageStartDays ≤ shortageWindowDays ≤ shortageRecoveryDays ≤ days` in `records`. Require `1 ≤ nutrition.seedReleaseAfterMisses ≤ records.days`. The one-row and zero-tool fixtures use their own matching catalogue digests.
 
 ## Later additions to the same catalogue
 

@@ -24,7 +24,7 @@ Requires Phase 1. Keep task IDs stable. Implement in the order below. Every task
 
 - [ ] **P2.2 — Food, fuel and seasons** (after P2.4)
   - Follow [subsistence](../subsistence.md) and the [version 3 catalogue](../phase-2-balance.md#p22-catalogue-for-implementation). Replace surveys with household trips for gathering food, fishing, gathering firewood and farming. Charge travel and waiting. Track cargo, seed, meals, fuel, spoilage and seasonal changes.
-  - **Verify** — Reconcile the [worked camp](../subsistence.md#worked-camp), dry and tool-free variants, a longer commute, fresh-process saves and the [two-year trials](../subsistence.md#two-year-budget). Keep all stocks nonnegative.
+  - **Verify** — Reconcile the [worked camp](../subsistence.md#worked-camp), dry and tool-free variants, a longer commute, fresh-process saves and the [two-year trials with and without sowing](../subsistence.md#acceptance-runs-and-handoff). Keep all stocks nonnegative.
 
 - [ ] **P2.3 — Plots and construction** (after P2.2 and P2.4)
   - Respect [field claims](../subsistence.md#fields) and introduce logs with their first construction use. Use traffic in siting, connect homes to routes and evaluate shelter and storage demand. Reserve legal plots and inputs, deliver materials and advance builder hours. Draw construction progress and completed buildings as they appear.
@@ -36,6 +36,7 @@ Requires Phase 1. Keep task IDs stable. Implement in the order below. Every task
 
 - [ ] **P2.6 — Village inspection and continuity** (after P2.5)
   - Connect household and town inspectors, event histories and the [early 10,000-person benchmark](../testing.md). Review the whole growing village in motion.
+  - Revisit the 3,000 m² field cap using household seed reserves, missing meals and harvest labour from P2.2.
   - Future improvement. Beside the recorded runner-up, which is often the next cell, show the best alternative at least 2 km from the camp. The founding decision and its saved evidence stay as they are.
   - **Verify** — Follow a missed meal to its cause. Resume an unfinished house and compare completion dates. Inspect a walk around a corner and record throughput and peak memory.
 
