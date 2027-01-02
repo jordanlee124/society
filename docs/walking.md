@@ -2,6 +2,8 @@
 
 [Phase 2](phases/02-settlements.md) · [Founders](founding.md) · [Paths](systems/roads.md) · [Motion and picking](view-contract.md#p24-first-camp) · [Replay](save-contract.md)
 
+**Since P2.2** the two surveys, their departure times and the saved fields that go with them are replaced by [daily orders](subsistence.md#daily-orders) and [new journey records](subsistence.md#journeys-and-validation). Routes, fords, budgets, wear and paths below still apply, and today's prices come from the paths that existed at dawn. With a whole camp at work the first path on seed 7 now forms at tick 16 rather than 106.
+
 Implement **after P2.1**. A player should see someone leave camp, follow passable ground, survey a real wood and return. Inspecting the route should explain how much of the day the trip took. P2.2 will use the same time budget for subsistence.
 
 ## New games and daily walks

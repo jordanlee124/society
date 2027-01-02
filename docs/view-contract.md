@@ -79,6 +79,10 @@ Use the [founding records](founding.md) to place a temporary camp marker at its 
 
 Capture the real Godot window at fit and local zoom for a new camp, a person midway through a walk with a bend, and the resumed trip. Compare IDs, endpoint and arrival tick to the runner. A loaded view starts paused at the saved position. No invented walk plays on load.
 
+## P2.2 stores, fields and seasons
+
+`IWorldView` adds `Weather`, `TryHousehold`, `HouseholdsOf` (paged like people), `TrySite`, `FieldsIn` and `RecentEvents`. Each answers from the committed tick without changing it. Show days of food and fuel, protected seed, the current job and cargo, field progress, wild stocks and open shortages. Food cover leaves out protected seed and everything that is not home yet. `Checks/SubsistenceCheck.tscn` compares the window with the view, using a save from the runner to reach a crop or a shortage. It takes `--load FILE`, `--out DIR` and `--need sown,ripe,shortage`.
+
 ## P2.4 and P4.2 motion
 
 Expose a read-only per-entity polyline for the elapsed hour with stable ID, centimetre waypoints and strictly increasing second offsets from 0 to 3,600. Include corner times, early stops and waits. Represent stationary periods by repeated positions. Sample the polyline at the presentation fraction of the latest interval. At 1× this compresses an hour into a second. Only animate the latest completed interval when several ticks finish in one frame. Offer a slower inspection replay of the recorded path for short walks. A paused step snaps to the authoritative endpoint. Never infer a straight line through a bend or extrapolate beyond the last tick.

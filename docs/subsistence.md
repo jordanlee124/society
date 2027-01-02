@@ -1,10 +1,10 @@
 # P2.2 · Feeding and heating the first camp
 
-[Phase 2](phases/02-settlements.md) · [Proposed catalogue v3](phase-2-balance.md#p22-catalogue-for-implementation) · [Walking](walking.md) · [Tick order](simulation-contract.md) · [Replay](save-contract.md)
+[Phase 2](phases/02-settlements.md) · [Catalogue v3](phase-2-balance.md#p22-catalogue-for-implementation) · [Walking](walking.md) · [Tick order](simulation-contract.md) · [Replay](save-contract.md)
 
-**Implementation contract for review.** A well-sited camp should be able to feed itself by working, reserving seed and bringing the harvest home. A poor site can run out. Explain which households went short, by how much and why. In P2.2 hungry and cold people still work. Health, mortality, births and orphan care start in P2.5. There is no trade, sharing between households, free harvest or emergency delivery.
+**Implemented in P2.2.** The [observed runs](#observed-runs) are at the end. A well-sited camp should be able to feed itself by working, reserving seed and bringing the harvest home. A poor site can run out. Explain which households went short, by how much and why. In P2.2 hungry and cold people still work. Health, mortality, births and orphan care start in P2.5. There is no trade, sharing between households, free harvest or emergency delivery.
 
-Start on 1 January with 12 households, 48 people, two days of winter fuel and **144 kg of grain per household**. A household can protect up to 45 kg of that grain to sow 3,000 m². Fishing and gathering stretch the remaining food until harvest. See the [two-year budget](#two-year-budget) for the assumptions and comparison runs. The v3 catalogue above supplies the P2.2 values. The game stays on v2 until implementation.
+Start on 1 January with 12 households, 48 people, two days of winter fuel and **144 kg of grain per household**. A household can protect up to 45 kg of that grain to sow 3,000 m². Fishing and gathering stretch the remaining food until harvest. See the [two-year budget](#two-year-budget) for the assumptions and comparison runs. The v3 catalogue above supplies the values.
 
 ## Calendar and weather
 
@@ -93,7 +93,7 @@ On the first sowing consider unclaimed, unbooked cells that can support a positi
 
 ## Saved records
 
-At implementation raise schema and rules 5 → 6, catalogue 2 → 3. Keep container 1 and the [refusal order](save-contract.md). Update the embedded data, digest, fixtures, both readers and both hosts together. Prior saves are disposable. Root order is `core, environment, history, settlements, terrain, transport`. Hash each subsystem. Use [canonical JSON](simulation-contract.md#canonical-state-v1) with ordinal keys, required fields and explicit nulls. Lists below group fields by type. Use u64 for ticks, day numbers, years and entity IDs, i32 for cells, counts and within-day time, i64 for quantities and aggregate counters. Cells are row-major indices unless using the existing event cell pair. A question mark allows null.
+P2.2 raised schema and rules 5 → 6, catalogue 2 → 3. Keep container 1 and the [refusal order](save-contract.md). Update the embedded data, digest, fixtures, both readers and both hosts together. Prior saves are disposable. Root order is `core, environment, history, settlements, terrain, transport`. Hash each subsystem. Use [canonical JSON](simulation-contract.md#canonical-state-v1) with ordinal keys, required fields and explicit nulls. Lists below group fields by type. Use u64 for ticks, day numbers, years and entity IDs, i32 for cells, counts and within-day time, i64 for quantities and aggregate counters. Cells are row-major indices unless using the existing event cell pair. A question mark allows null.
 
 ### World and households
 
@@ -217,3 +217,55 @@ Before marking P2.2 complete, append **observed** rows at ticks 8,760 and 17,520
 - Use [fresh processes](save-contract.md) and both cross-platform directions. Save at tick 4,353 and immediately before and on the July and October boundaries. In a separate variant cap day-one fishing at 1,330 g and save at tick 10. After 86 s out and 10,640 s work the return is 74 s along an 86 s edge. At tick 10 the person carries all 1,330 g. The household receives it exactly once at tick 11. Compare next transfer, events, root and every subsystem digest to controls through the next boundary. Refuse duplicate lots, impossible progress, early discounts, oversubscribed tools, inconsistent cargo and stale weather without replacing the host.
 - Coordinator publishes the shared record and view types, daily order interface, version changes, runner queries and test injection points before parallel editing. Simulation owns catalogue, trips, accounts, fields and weather. Tests own independent fixtures and replay. Client replaces survey labels with work and shows days of food, fuel, current job, field progress and remaining timber. Use the existing watch and replay. In the replay probe keep the repeat and 50-edge route tests with explicit work orders. Replace the old production survey and its fixed route and survey-time assertions with checks of actual P2.2 work. Check a real window against runner values. Supply the combined diff and results to read-only review.
 - Keep faster viewing as a separate client decision. At 1× October starts after 6,552 seconds. Candidate 10× and 50× modes must preserve every tick and the first-movement pause. Keep the ford visual fix separate. Avoid additional whole-population scans and measure changed-resident updates in P2.6. Full inspectors, demographic effects, markets, livestock and soil exhaustion remain later work.
+
+## Observed runs
+
+Run on 2 January 2027 with the standard rules and dawn path prices, 512 × 512 regions, coast on. Repeat with `dotnet run -c Release --project tests/Society.ReplayProbe -- trial SEED normal|unsown keyed|dry`. "Normal / without" compares household decisions with the same start without sowing. Differences are signed so that a positive number favours farming. Homes affected are in brackets.
+
+| Seed | Tick | Food-short household-days, normal / without | Days avoided | Missing milli-rations, normal / without | Missing avoided | Grain at home (g), normal / without | Extra grain (g) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 8,760 | 31 (2) / 0 (0) | −31 | 26,146 / 0 | −26,146 | 2,367,978 / 959,199 | +1,408,779 |
+| 0 | 17,520 | 124 (2) / 199 (3) | +75 | 111,948 / 175,279 | +63,331 | 4,101,047 / 335,263 | +3,765,784 |
+| 7 | 8,760 | 0 / 0 | 0 | 0 / 0 | 0 | 3,492,427 / 1,416,087 | +2,076,340 |
+| 7 | 17,520 | 0 / 0 | 0 | 0 / 0 | 0 | 5,039,813 / 1,129,878 | +3,909,935 |
+| 16 | 8,760 | 0 / 0 | 0 | 0 / 0 | 0 | 3,956,675 / 1,415,185 | +2,541,490 |
+| 16 | 17,520 | 0 / 0 | 0 | 0 / 0 | 0 | 5,914,566 / 1,132,013 | +4,782,553 |
+| 42 | 8,760 | 0 / 0 | 0 | 0 / 0 | 0 | 3,169,565 / 1,442,932 | +1,726,633 |
+| 42 | 17,520 | 0 / 0 | 0 | 0 / 0 | 0 | 4,429,217 / 1,172,897 | +3,256,320 |
+| 8760 | 8,760 | 0 / 0 | 0 | 0 / 0 | 0 | 3,831,109 / 1,372,884 | +2,458,225 |
+| 8760 | 17,520 | 0 / 0 | 0 | 0 / 0 | 0 | 5,659,976 / 1,043,514 | +4,616,462 |
+
+No grain lay at a field, no ripe crop was lost and no fuel was missed at any checkpoint. With both springs at 50% only the normal run on seed 0 changes. It ends with 162 short household-days in 2 homes, 158,627 milli-rations missing and 2,319,444 g at home. That still avoids 37 short days and 16,652 milli-rations. On the other seeds every field chosen is on a reliable floodplain.
+
+Totals of the normal runs with keyed weather:
+
+| Seed | Tick | First short day | Longest run (days) | Starts / ends | Seed used (g) | Sown (m²) | Cut and delivered (g) | Spoiled (g) | Timber in reach (t) | Longest walk one way (s) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 8,760 | 165 | 17 | 2 / 2 | 540,000 | 36,000 | 2,332,504 | 203,069 | 2,004,997 | 4,988 |
+| 0 | 17,520 | 165 | 17 | 4 / 4 | 990,000 | 66,000 | 5,863,148 | 555,658 | 2,003,495 | 4,988 |
+| 7 | 8,760 | none | 0 | 0 / 0 | 540,000 | 36,000 | 3,012,183 | 292,042 | 850,096 | 2,246 |
+| 7 | 17,520 | none | 0 | 0 / 0 | 1,080,000 | 72,000 | 6,024,366 | 783,101 | 850,090 | 2,276 |
+| 16 | 8,760 | none | 0 | 0 / 0 | 540,000 | 36,000 | 3,524,123 | 320,654 | 225,496 | 1,880 |
+| 16 | 17,520 | none | 0 | 0 / 0 | 1,080,000 | 72,000 | 7,048,246 | 893,374 | 225,489 | 1,936 |
+| 42 | 8,760 | none | 0 | 0 / 0 | 540,000 | 36,000 | 2,638,430 | 273,136 | 1,636,197 | 1,572 |
+| 42 | 17,520 | none | 0 | 0 / 0 | 1,080,000 | 72,000 | 5,276,860 | 708,270 | 1,635,493 | 1,602 |
+| 8760 | 8,760 | none | 0 | 0 / 0 | 540,000 | 36,000 | 3,440,799 | 311,015 | 360,595 | 2,679 |
+| 8760 | 17,520 | none | 0 | 0 / 0 | 1,080,000 | 72,000 | 6,881,598 | 858,437 | 360,090 | 2,679 |
+
+### What the runs show
+
+- **Farming first makes seed 0 worse.** Households 5 and 9 need 3.7 rations a day, as their children are teenagers. After planting 45 kg each they ran out of food in June. Priority 2 then always came before tending, so their fields gave 100 kg and most others 200 kg. They ate their seed the next spring and sowed nothing. At tick 17,520 they held about 20 kg each while every neighbour had at least 344 kg. This follows the daily orders as written. Sharing, trade or a different order of work would change it, and P2.2 has none of these.
+- **Four camps do not need to farm for two years.** Without sowing nobody on seeds 7, 16, 42 or 8760 missed a meal, and each camp still had over 1,000 kg of grain. Wild food is generous enough to hide the value of a harvest. Consider this before P2.5 makes hunger matter.
+- The review estimate for seed 0 was 183 short household-days in 2 homes, and 3 homes with dry springs. The simulation gives 124 days in 2 homes, and still 2 homes when dry.
+
+The morning search on a 4-core x64 container in Release, over 200 samples on a graph that was already built:
+
+| Seed | Cells visited | First (ms) | Median (ms) | 95th percentile (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 37,121 | 189 | 14.8 | 16.7 |
+| 7 | 34,345 | 159 | 13.6 | 19.2 |
+| 16 | 39,778 | 131 | 14.0 | 17.7 |
+| 42 | 53,760 | 210 | 18.1 | 27.1 |
+| 8760 | 85,248 | 184 | 28.0 | 39.7 |
+
+All households share one search per morning by design. The searches per day were not counted.
