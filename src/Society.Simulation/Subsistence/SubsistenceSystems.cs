@@ -26,6 +26,10 @@ public sealed record SubsistenceOptions(MorningOrders? Orders = null, bool Sowin
 /// <summary>The systems behind food, fuel, fields and seasons. See docs/subsistence.md.</summary>
 public static class SubsistenceSystems
 {
-    public static IReadOnlyList<ISimulationSystem> Create(SubsistenceOptions? options = null) =>
-        throw new NotImplementedException("P2.2");
+    public static IReadOnlyList<ISimulationSystem> Create(SubsistenceOptions? options = null)
+    {
+        options ??= SubsistenceOptions.Standard;
+        var work = new WorkSystem(options);
+        return [work, new SeasonSystem(), new NeedsSystem(options, work)];
+    }
 }
