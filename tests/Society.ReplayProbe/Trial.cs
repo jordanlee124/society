@@ -89,7 +89,7 @@ internal static class Trial
         times.Sort();
         // The camp itself is visited too, but it is not a destination.
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"search seed={seed} visited={cells + 1} searches-per-day=1 samples={Samples} first-ms={first:F2} "
+            $"search seed={seed} visited={cells + 1} samples={Samples} first-ms={first:F2} "
             + $"median-ms={(times[Samples / 2 - 1] + times[Samples / 2]) / 2:F2} p95-ms={times[Samples * 95 / 100 - 1]:F2}"));
         bool optimised = typeof(Catalogue).Assembly.GetCustomAttributes(typeof(DebuggableAttribute), false)
             .Cast<DebuggableAttribute>().All(a => !a.IsJITOptimizerDisabled);

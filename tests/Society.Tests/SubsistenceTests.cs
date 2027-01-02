@@ -478,12 +478,14 @@ public class SubsistenceTests
 
     // ---- Order of work and caches
 
-    [Fact]
-    public void RecordsInAnotherOrderGetTheSameTrips()
+    [Theory]
+    [InlineData(7, 0)]
+    [InlineData(2_167, 12)] // 1 April, when every household claims its field.
+    public void RecordsInAnotherOrderGetTheSameTrips(ulong morning, int claims)
     {
         TerrainMap map = TerrainGenerator.Generate(42, 64, 48, new TerrainSettings());
         WorldState world = WorldState.CreateFounders(42, map, new TerrainSettings());
-        WorldSimulation.CreateStandard(world).Run(6);
+        WorldSimulation.CreateStandard(world).Run(morning - 1);
         // A world keeps its records in ID order, so only the planner can be given them the other way round.
         MorningPlan plan = Plan(world.Records);
         MorningPlan turned = Plan(world.Records with
@@ -492,9 +494,10 @@ public class SubsistenceTests
         });
         Assert.True(plan.Trips.Length > 12);
         Assert.Equal(plan.Trips.Select(Trip), turned.Trips.Select(Trip));
+        Assert.Equal(claims, plan.Claims.Length);
         Assert.Equal(plan.Claims, turned.Claims);
 
-        MorningPlan Plan(WorldRecords records) => MorningPlanner.Plan(records, 7, world.Settlements.Single(), null, true);
+        MorningPlan Plan(WorldRecords records) => MorningPlanner.Plan(records, morning, world.Settlements.Single(), null, true);
 
         static string Trip(Walker w) => $"{w.PersonId} {w.Activity} {w.Tool} {w.PlannedUnits} {w.PlannedWorkSeconds} {string.Join(",", w.Cells)}";
     }

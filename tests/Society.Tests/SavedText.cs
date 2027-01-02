@@ -51,10 +51,15 @@ internal static class SavedText
 
     public static byte[] Pack(string text) => SaveContainer.Pack(Encoding.UTF8.GetBytes(text));
 
-    public static void Refused(byte[] file, Definitions? definitions = null)
+    /// <param name="because">Part of the message of the broken rule, where another rule could refuse the same file.</param>
+    public static void Refused(byte[] file, Definitions? definitions = null, string? because = null)
     {
         Exception? error = Record.Exception(() => SaveFiles.Load(file, definitions));
         Assert.True(error is SaveException { Code: SaveErrors.InvalidState }, $"Expected invalid-state but got: {error?.Message ?? "a loaded world"}");
+        if (because is not null)
+        {
+            Assert.Contains(because, error!.Message);
+        }
     }
 
     private static JsonNode? At(JsonNode root, string path, out JsonNode parent)

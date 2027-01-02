@@ -5,15 +5,17 @@
 set -euo pipefail
 
 bin=$(pwd -W 2>/dev/null || pwd)/tests/Society.Tests/bin/Debug/net10.0
-# Name, tick to save at, then the runner's options. The last three are two camps and no viable site.
+# Name, tick to save at, last tick, then the runner's options. The last four are two camps, no viable site, and a small camp
+# whose households farm by their own choice, saved in the middle of cutting and continued past the October boundary.
 worlds=(
-    "region-0-on 23 --seed 0 --coast on"
-    "region-42-on 23 --seed 42 --coast on"
-    "region-42-off 23 --seed 42 --coast off"
-    "region-8760-on 23 --seed 8760 --coast on"
-    "founded-7 9 --scenario founders --seed 7"
-    "founded-16 23 --scenario founders --seed 16"
-    "failed-32 23 --scenario founders --seed 32 --width 64 --height 48"
+    "region-0-on 23 168 --seed 0 --coast on"
+    "region-42-on 23 168 --seed 42 --coast on"
+    "region-42-off 23 168 --seed 42 --coast off"
+    "region-8760-on 23 168 --seed 8760 --coast on"
+    "founded-7 9 168 --scenario founders --seed 7"
+    "founded-16 23 168 --scenario founders --seed 16"
+    "failed-32 23 168 --scenario founders --seed 32 --width 64 --height 48"
+    "farmed-42 4355 6600 --scenario founders --seed 42 --width 64 --height 48"
 )
 # Scripted fixture of the probe, then the ticks at which it is saved. The camps are saved with a catch on the way home, in
 # the middle of cutting, and just before and on the July and October boundaries.
@@ -51,9 +53,9 @@ case "${1:-} $#" in
         done
     done
     for world in "${worlds[@]}"; do
-        read -r name tick options <<< "$world"
+        read -r name tick last options <<< "$world"
         read -ra options <<< "$options"
-        runner "${options[@]}" --ticks 168 --dump "$2/$name" > /dev/null
+        runner "${options[@]}" --ticks "$last" --dump "$2/$name" > /dev/null
         runner "${options[@]}" --ticks "$tick" --save "$2/$name.society" --founding | tr -d '\r' \
             | sed -n '/^founding=/,$p' > "$2/$name.founding.txt"
     done
@@ -84,14 +86,14 @@ case "${1:-} $#" in
         done
     done
     for world in "${worlds[@]}"; do
-        read -r name tick _ <<< "$world"
-        same "$own/$name/tick-168.json" "$other/$name/tick-168.json" "$name at tick 168"
+        read -r name tick last _ <<< "$world"
+        same "$own/$name/tick-$last.json" "$other/$name/tick-$last.json" "$name at tick $last"
         same "$own/$name.founding.txt" "$other/$name.founding.txt" "$name founding report"
         runner --load "$other/$name.society" | grep -q "^tick=$tick " || { echo "$name.society is not at tick $tick" >&2; exit 1; }
-        runner --load "$other/$name.society" --ticks 168 --dump "$own/resumed/$name" > /dev/null
+        runner --load "$other/$name.society" --ticks "$last" --dump "$own/resumed/$name" > /dev/null
         runner --load "$other/$name.society" --founding | tr -d '\r' | sed -n '/^founding=/,$p' > "$own/resumed/$name.founding.txt"
         same "$own/$name.founding.txt" "$own/resumed/$name.founding.txt" "$name founding, loaded from the other save"
-        same "$own/$name/tick-168.json" "$own/resumed/$name/tick-168.json" "$name, continued from the other save"
+        same "$own/$name/tick-$last.json" "$own/resumed/$name/tick-$last.json" "$name, continued from the other save"
     done
     ;;
 *)
