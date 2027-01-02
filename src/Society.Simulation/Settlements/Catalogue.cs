@@ -3,26 +3,6 @@ using System.Text.Json;
 
 namespace Society.Simulation;
 
-/// <summary>Ages in completed years of one four-person founding household.</summary>
-public readonly record struct FounderAges(int Mother, int Father, int OlderChild, int YoungerChild);
-
-/// <summary>How access to wood counts towards a camp site.</summary>
-public sealed record SiteRules(long WoodFullCreditCm, long WoodReachCm, int WoodWeightPercent);
-
-/// <summary>Time budgets, fords and wear for people on foot. Terrain speeds are in <see cref="SiteMap"/>.</summary>
-/// <param name="StartHour">When the day's walkers are chosen and the first leaves.</param>
-/// <param name="EndHour">Nobody walks or works from this hour on.</param>
-/// <param name="DailySeconds">What one person may spend on travel and work in a day.</param>
-/// <param name="SurveyWalkers">Adults sent each day. Each leaves <paramref name="DepartureGapHours"/> after the last.</param>
-/// <param name="PathDiscountPercent">Saved from the walking time of an edge with a path, but not from its fords.</param>
-/// <param name="WearCap">Most passes an edge can hold.</param>
-/// <param name="PathStartsAt">Passes at which wear becomes a path.</param>
-/// <param name="PathEndsBelow">Passes below which a path is lost.</param>
-/// <param name="NightlyDecay">Passes every edge loses at midnight.</param>
-public sealed record WalkingRules(
-    int AdultYears, int StartHour, int EndHour, int DailySeconds, int SurveyWalkers, int DepartureGapHours, int SurveySeconds,
-    int FordSeconds, int PathDiscountPercent, int WearCap, int PathStartsAt, int PathEndsBelow, int NightlyDecay);
-
 /// <summary>The balance values in <c>data/phase2.json</c>, validated.</summary>
 public sealed class Catalogue
 {
@@ -36,7 +16,7 @@ public sealed class Catalogue
     private static readonly Lazy<Catalogue> Embedded = new(LoadEmbedded);
 
     private Catalogue(
-        int version, ImmutableArray<FounderAges> founders, ImmutableSortedDictionary<string, long> stockPerHousehold,
+        int version, ImmutableArray<FounderAges> founders, Stock stockPerHousehold,
         long adultDailyMilliRations, long grainGramsPerRation, SiteRules site, WalkingRules walking)
     {
         Version = version;
@@ -60,11 +40,23 @@ public sealed class Catalogue
     public ImmutableArray<FounderAges> Founders { get; }
 
     /// <summary>Opening quantity of each of <see cref="Goods.All"/> for every household.</summary>
-    public ImmutableSortedDictionary<string, long> StockPerHousehold { get; }
+    public Stock StockPerHousehold { get; }
 
-    public long AdultDailyMilliRations { get; }
+    public CropRules Crop => throw new NotImplementedException("P2.2");
 
-    public long GrainGramsPerRation { get; }
+    public NutritionRules Nutrition => throw new NotImplementedException("P2.2");
+
+    public RecordRules Records => throw new NotImplementedException("P2.2");
+
+    public WeatherRules Weather => throw new NotImplementedException("P2.2");
+
+    public WildRules Wild => throw new NotImplementedException("P2.2");
+
+    public WorkRules Work => throw new NotImplementedException("P2.2");
+
+    private long AdultDailyMilliRations { get; }
+
+    private long GrainGramsPerRation { get; }
 
     public SiteRules Site { get; }
 
@@ -82,10 +74,8 @@ public sealed class Catalogue
         // Capping each quantity here means the whole camp's total always fits.
         const string stockPath = "founders.stockPerHousehold";
         var stock = Fields(founders["stockPerHousehold"], stockPath, [.. Goods.All]);
-        ImmutableSortedDictionary<string, long> stockPerHousehold = Goods.All.ToImmutableSortedDictionary(
-            good => good,
-            good => Integer(stock[good], $"{stockPath}.{good}", 0, long.MaxValue / ages.Length),
-            StringComparer.Ordinal);
+        Stock stockPerHousehold = Goods.All.Aggregate(Stock.Empty, (sum, good) => sum.With(
+            good, Integer(stock[good], $"{stockPath}.{good}", 0, long.MaxValue / ages.Length)));
 
         var nutrition = Fields(root["nutrition"], "nutrition", "adultDailyMilliRations", "grainGramsPerRation");
         var site = Fields(root["site"], "site", "woodFullCreditCm", "woodReachCm", "woodWeightPercent");
@@ -106,18 +96,16 @@ public sealed class Catalogue
         const int SecondsPerHour = 3_600;
         const int MaxWear = 1_000_000;
         var fields = Fields(
-            value, "walking", "adultYears", "dailySeconds", "departureGapHours", "endHour", "fordSeconds", "nightlyDecay",
-            "pathDiscountPercent", "pathEndsBelow", "pathStartsAt", "startHour", "surveySeconds", "surveyWalkers", "wearCap");
+            value, "walking", "adultYears", "dailySeconds", "endHour", "fordSeconds", "nightlyDecay",
+            "pathDiscountPercent", "pathEndsBelow", "pathStartsAt", "startHour", "wearCap");
         // Midnight clears the day's trips, so nobody can be sent then.
         int start = Number("startHour", 1, 23);
         int end = Number("endHour", start + 1, 24);
         int daily = Number("dailySeconds", 1, (end - start) * SecondsPerHour);
-        int walkers = Number("surveyWalkers", 1, 1_000);
-        int gap = Number("departureGapHours", 0, walkers == 1 ? 23 : (end - start - 1) / (walkers - 1));
         int cap = Number("wearCap", 1, MaxWear);
         int starts = Number("pathStartsAt", 1, cap);
         return new WalkingRules(
-            Number("adultYears", 1, MaxAdultYears), start, end, daily, walkers, gap, Number("surveySeconds", 1, daily),
+            Number("adultYears", 1, MaxAdultYears), start, end, daily,
             Number("fordSeconds", 0, 24 * SecondsPerHour), Number("pathDiscountPercent", 0, 99), cap, starts,
             Number("pathEndsBelow", 1, starts), Number("nightlyDecay", 1, MaxWear));
 
@@ -218,7 +206,6 @@ public sealed class Catalogue
             .Key("walking").BeginObject()
             .Key("adultYears").Number((long)Walking.AdultYears)
             .Key("dailySeconds").Number((long)Walking.DailySeconds)
-            .Key("departureGapHours").Number((long)Walking.DepartureGapHours)
             .Key("endHour").Number((long)Walking.EndHour)
             .Key("fordSeconds").Number((long)Walking.FordSeconds)
             .Key("nightlyDecay").Number((long)Walking.NightlyDecay)
@@ -226,8 +213,6 @@ public sealed class Catalogue
             .Key("pathEndsBelow").Number((long)Walking.PathEndsBelow)
             .Key("pathStartsAt").Number((long)Walking.PathStartsAt)
             .Key("startHour").Number((long)Walking.StartHour)
-            .Key("surveySeconds").Number((long)Walking.SurveySeconds)
-            .Key("surveyWalkers").Number((long)Walking.SurveyWalkers)
             .Key("wearCap").Number((long)Walking.WearCap)
             .EndObject()
             .EndObject().ToArray();

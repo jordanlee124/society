@@ -285,7 +285,7 @@ public partial class WalkCheck : Node
         Expect("the watch ends with a reason", (null, "The watch ended. Person 3 was not sent out today."),
             (Host.Watching, Text("%NoticeText")));
         PersonView? person = null;
-        while (View.Tick < 24 && !(View.TryPerson(1, out person) && person.Activity is WalkStages.Outbound or WalkStages.Return
+        while (View.Tick < 24 && !(View.TryPerson(1, out person) && person.Stage is WalkStages.Outbound or WalkStages.Return
             && (person!.Person.XCm % 10_000, person.Person.YCm % 10_000) != (5_000, 5_000)))
         {
             Host.TryStep();

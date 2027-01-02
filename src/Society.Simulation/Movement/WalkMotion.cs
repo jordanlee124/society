@@ -8,7 +8,7 @@ internal static class WalkMotion
     {
         if (walker.EdgeIndex is not { } edge)
         {
-            return Centre(walker.Stage == WalkStages.Survey ? walker.Cells[^1] : walker.Cells[0]);
+            return Centre(walker.Stage == WalkStages.Work ? walker.Cells[^1] : walker.Cells[0]);
         }
 
         bool back = walker.Stage == WalkStages.Return;
@@ -22,16 +22,14 @@ internal static class WalkMotion
         PointCm Centre(int cell) => PointCm.CentreOf(cell % widthCells, cell / widthCells);
     }
 
-    /// <summary>The same trip after some seconds on duty, or still waiting at camp for null.</summary>
-    public static Walker Progress(Walker trip, long? seconds, WalkingRules rules)
+    /// <summary>The same trip after some seconds on duty. Leaves the cargo as it was.</summary>
+    public static Walker Progress(Walker trip, long seconds)
     {
-        Walker rest = trip with { EdgeIndex = null, EdgeElapsedSeconds = 0, SurveyRemainingSeconds = rules.SurveySeconds, UsedSeconds = 0 };
-        if (seconds is not { } left)
+        long left = seconds;
+        Walker rest = trip with
         {
-            return rest with { Stage = WalkStages.Waiting };
-        }
-
-        rest = rest with { UsedSeconds = checked((int)left) };
+            EdgeIndex = null, EdgeElapsedSeconds = 0, WorkRemainingSeconds = trip.PlannedWorkSeconds, UsedSeconds = (int)seconds,
+        };
         for (int edge = 0; edge < trip.EdgeSeconds.Length; edge++)
         {
             if (left < trip.EdgeSeconds[edge])
@@ -42,13 +40,13 @@ internal static class WalkMotion
             left -= trip.EdgeSeconds[edge];
         }
 
-        if (left < rules.SurveySeconds)
+        if (left < trip.PlannedWorkSeconds)
         {
-            return rest with { Stage = WalkStages.Survey, SurveyRemainingSeconds = rules.SurveySeconds - (int)left };
+            return rest with { Stage = WalkStages.Work, WorkRemainingSeconds = trip.PlannedWorkSeconds - (int)left };
         }
 
-        left -= rules.SurveySeconds;
-        rest = rest with { SurveyRemainingSeconds = 0 };
+        left -= trip.PlannedWorkSeconds;
+        rest = rest with { WorkRemainingSeconds = 0 };
         for (int edge = trip.EdgeSeconds.Length - 1; edge >= 0; edge--)
         {
             if (left < trip.EdgeSeconds[edge])

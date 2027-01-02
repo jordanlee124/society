@@ -49,6 +49,14 @@ internal ref struct CanonicalReader(ReadOnlySpan<byte> payload)
         return _json.TokenType == start ? true : throw new JsonException($"expected {start} but found {_json.TokenType}");
     }
 
+    /// <summary>Moves to the next item of an array inside an item of the section's array, or past its end.</summary>
+    public bool NextInner(JsonTokenType start)
+    {
+        Advance();
+        return _json.TokenType != JsonTokenType.EndArray
+            && (_json.TokenType == start ? true : throw new JsonException($"expected {start} but found {_json.TokenType}"));
+    }
+
     public void Key(string name)
     {
         _field = name;

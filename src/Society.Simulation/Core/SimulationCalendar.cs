@@ -27,6 +27,27 @@ public static class SimulationCalendar
         return new SimulationDate(tick / HoursPerYear + 1, month + 1, day + 1, (int)(tick % HoursPerDay));
     }
 
+    /// <summary>The day that covers the hour from a tick, counted from 1.</summary>
+    public static ulong DayAt(ulong tick) => tick / HoursPerDay + 1;
+
+    /// <summary>The midnight at which a day starts.</summary>
+    public static ulong DayStart(ulong day) => checked((day - 1) * HoursPerDay);
+
+    public static Season SeasonAt(ulong tick) => (Season)((DateAt(tick).Month - 1) / 3);
+
+    /// <summary>The first tick of the season in progress.</summary>
+    public static ulong SeasonStart(ulong tick)
+    {
+        SimulationDate date = DateAt(tick);
+        int days = date.Day - 1;
+        for (int month = (date.Month - 1) / 3 * 3; month < date.Month - 1; month++)
+        {
+            days += MonthLengths[month];
+        }
+
+        return tick - (ulong)days * HoursPerDay - (ulong)date.Hour;
+    }
+
     public static TickBoundary BoundaryAt(ulong tick)
     {
         if (tick == 0 || tick % HoursPerDay != 0)

@@ -11,23 +11,34 @@ public static class EntityTypes
     public const string Event = "event";
 }
 
-/// <summary>Goods a household can hold. Bulk goods are in grams and tools in whole units.</summary>
-public static class Goods
-{
-    public const string Firewood = "firewood";
-    public const string Grain = "grain";
-    public const string Tools = "tools";
-
-    /// <summary>Every good in ordinal order. An inventory lists each one, including those it has none of.</summary>
-    public static IReadOnlyList<string> All { get; } = [Firewood, Grain, Tools];
-}
-
 /// <summary>A settlement at the cell of its camp, which is also its residents' provisional home.</summary>
 public sealed record Settlement(ulong Id, int Column, int Row, ulong FoundedTick);
 
+/// <summary>Fish or foraged food delivered on one day.</summary>
+/// <param name="Day">Day of delivery, which is also the first meal it can be eaten at.</param>
+public sealed record Lot(ulong Day, string Good, long Grams);
+
+/// <summary>A shortage that has not ended.</summary>
+/// <param name="FirstDay">Earliest short day of the window that started it.</param>
+/// <param name="Missing">Milli-rations or grams of fuel missed so far.</param>
+public sealed record Gap(ulong FirstDay, ulong StartEventId, long ShortDays, long Missing);
+
 /// <summary>One owner of one inventory. Members are the people who name this household.</summary>
-/// <param name="Stock">Quantity held of every one of <see cref="Goods.All"/>, in ordinal order.</param>
-public sealed record Household(ulong Id, ulong SettlementId, ImmutableSortedDictionary<string, long> Stock);
+/// <param name="Stock">What is at the camp. Goods being carried or lying at the field are not in it.</param>
+public sealed record Household(ulong Id, ulong SettlementId, Stock Stock)
+{
+    /// <summary>Divides the stock of fresh food by day of delivery. By day, then good.</summary>
+    public ImmutableArray<Lot> Lots { get; init; } = [];
+
+    /// <summary>Part of a gram of grain still to spoil, in millionths.</summary>
+    public long LossRemainder { get; init; }
+
+    public Gap? FoodGap { get; init; }
+
+    public Gap? FuelGap { get; init; }
+
+    public Ledger<Totals> Accounts { get; init; } = Ledger<Totals>.Start;
+}
 
 public static class Sexes
 {
@@ -90,8 +101,8 @@ public sealed record FoundingCandidate(
 /// <param name="OpeningStock">Whole camp's stock by good. All zero on a failure.</param>
 /// <param name="Rejected">Cells refused for each of <see cref="SiteRejections.InOrder"/>, including zero counts.</param>
 public sealed record FoundingFacts(
-    int EligibleCount, ImmutableSortedDictionary<string, long> OpeningStock,
-    ImmutableSortedDictionary<string, int> Rejected, FoundingCandidate? RunnerUp, FoundingCandidate? Winner);
+    int EligibleCount, Stock OpeningStock, ImmutableSortedDictionary<string, int> Rejected,
+    FoundingCandidate? RunnerUp, FoundingCandidate? Winner) : EventFacts;
 
 /// <summary>The founding attempt and the records that follow from it at one tick. Lists are in ID order.</summary>
 public sealed record FoundingView(

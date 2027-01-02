@@ -127,6 +127,9 @@ public sealed class WorldHost : IWorldHost
     {
         // Terrain maps are immutable, so holding one keeps this view fixed at its tick.
         private readonly TerrainMap _terrain = world.Terrain;
+        private readonly SubsistenceReads _subsistence = new(world.Records, world.Tick);
+        private readonly IReadOnlyList<HistoryEvent> _events = world.Events;
+        private readonly int _eventCount = world.Events.Count;
 
         public ulong Tick { get; } = world.Tick;
 
@@ -152,6 +155,24 @@ public sealed class WorldHost : IWorldHost
         public IReadOnlyList<CampRow> CampsIn(BoundsCm bounds) => index.CampsIn(bounds);
 
         public IReadOnlyList<WearRow> WearIn(BoundsCm bounds) => index.WearIn(bounds);
+
+        public WeatherView Weather => _subsistence.Weather;
+
+        public bool TryHousehold(ulong id, [NotNullWhen(true)] out HouseholdView? household) => _subsistence.TryHousehold(id, out household);
+
+        public QueryPage<HouseholdView> HouseholdsOf(ulong settlementId, ulong afterId, int limit) =>
+            _subsistence.HouseholdsOf(settlementId, afterId, limit);
+
+        public bool TrySite(int column, int row, [NotNullWhen(true)] out SiteStockView? site) => _subsistence.TrySite(column, row, out site);
+
+        public IReadOnlyList<FieldView> FieldsIn(BoundsCm bounds) => _subsistence.FieldsIn(bounds);
+
+        // History only grows, so the count taken with the view keeps later events out.
+        public IReadOnlyList<HistoryEvent> RecentEvents(int limit)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(limit);
+            return [.. Enumerable.Range(Math.Max(0, _eventCount - limit), Math.Min(limit, _eventCount)).Select(i => _events[i])];
+        }
 
         public bool TryCell(int column, int row, out CellView value) => _terrain.TryCell(column, row, out value);
 

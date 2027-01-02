@@ -9,7 +9,8 @@ namespace Society.Simulation;
 /// Attaches the program's systems and handlers to a loaded world, which decides what it can continue. It can throw a
 /// <see cref="SaveException"/> to refuse a world. Uses <see cref="WorldSimulation.CreateStandard"/> if left out.
 /// </param>
-public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? simulate = null)
+/// <param name="definitions">What the saved world was made with. Uses <see cref="Definitions.Standard"/> if left out.</param>
+public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? simulate = null, Definitions? definitions = null)
 {
     private readonly Func<WorldState, WorldSimulation> _simulate = simulate ?? WorldSimulation.CreateStandard;
 
@@ -107,7 +108,7 @@ public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? sim
             : simulation;
     }
 
-    private static WorldState Load(string path) => WorldStateReader.Read(ReadPayload(path));
+    private WorldState Load(string path) => WorldStateReader.Read(ReadPayload(path), definitions ?? Definitions.Standard);
 
     /// <summary>
     /// Where a save about to be replaced is kept. Only one that this program can continue becomes the backup. A damaged
@@ -134,7 +135,7 @@ public sealed class SaveSlot(string path, Func<WorldState, WorldSimulation>? sim
         Enumerable.Range(1, int.MaxValue).Select(n => $"{Path}.other-build-{n}")
             .First(place => !File.Exists(place) || File.ReadAllBytes(place).AsSpan().SequenceEqual(bytes));
 
-    private static bool IsIntact(string path, string code)
+    private bool IsIntact(string path, string code)
     {
         if (code != SaveErrors.InvalidState)
         {

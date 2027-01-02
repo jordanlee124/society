@@ -162,6 +162,23 @@ public sealed class TerrainMap
             Cells.SetItem(row * WidthCells + column, value), Rivers, Deposits);
     }
 
+    /// <summary>Gives several cells another land biome at once, and leaves everything else as it is.</summary>
+    public TerrainMap WithLand(IReadOnlyCollection<int> cells, string biomeKey)
+    {
+        if (!Biomes.IsKnown(biomeKey) || Biomes.IsOpenWater(biomeKey) || cells.Any(cell => Cells[cell].IsOpenWater))
+        {
+            throw new ArgumentException($"Only land can turn into other land, not into '{biomeKey}'.", nameof(biomeKey));
+        }
+
+        ImmutableArray<CellView>.Builder changed = Cells.ToBuilder();
+        foreach (int cell in cells)
+        {
+            changed[cell] = changed[cell] with { BiomeKey = biomeKey };
+        }
+
+        return new TerrainMap(WidthCells, HeightCells, Revision, changed.MoveToImmutable(), Rivers, Deposits);
+    }
+
     internal TerrainMap AtRevision(ulong revision) =>
         new(WidthCells, HeightCells, revision, Cells, Rivers, Deposits);
 
