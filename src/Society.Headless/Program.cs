@@ -243,9 +243,8 @@ static void PrintPerson(IWorldView view, ulong id)
     }
 
     Console.WriteLine($"walk={walk.DestinationColumn},{walk.DestinationRow} activity={walk.Activity} departTick={walk.DepartTick} "
-        + $"planned={walk.PlannedUnits} done={walk.DoneUnits} tool={(walk.Tool ? "true" : "false")} "
+        + $"planned={walk.PlannedUnits} done={walk.DoneUnits} tool={(walk.Tool ? "true" : "false")} {walk.Cargo} "
         + $"route={Points(walk.Route)} remaining={Points(walk.Remaining)}");
-    Console.WriteLine($"carried {walk.Cargo}");
     Console.WriteLine($"seconds outward={walk.OutwardSeconds} work={walk.WorkSeconds} trip={walk.TripSeconds} "
         + $"travelled={walk.TravelledSeconds} worked={walk.WorkedSeconds} used={walk.UsedSeconds} left={walk.LeftSeconds} daily={walk.DailySeconds}");
 

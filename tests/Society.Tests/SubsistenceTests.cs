@@ -484,12 +484,17 @@ public class SubsistenceTests
         TerrainMap map = TerrainGenerator.Generate(42, 64, 48, new TerrainSettings());
         WorldState world = WorldState.CreateFounders(42, map, new TerrainSettings());
         WorldSimulation.CreateStandard(world).Run(6);
-        WorldState turned = WalkMaps.Changed(world, world.People.Reverse(), world.Households.Reverse());
-        WorldSimulation.CreateStandard(world).Step();
-        WorldSimulation.CreateStandard(turned).Step();
-        Assert.True(world.Transport.Walkers.Length > 12);
-        Assert.Equal(world.Transport.Walkers.Select(Trip), turned.Transport.Walkers.OrderBy(w => w.PersonId).Select(Trip));
-        Assert.Equal(world.Environment.Fields, turned.Environment.Fields);
+        // A world keeps its records in ID order, so only the planner can be given them the other way round.
+        MorningPlan plan = Plan(world.Records);
+        MorningPlan turned = Plan(world.Records with
+        {
+            People = [.. world.People.Reverse()], Households = [.. world.Households.Reverse()],
+        });
+        Assert.True(plan.Trips.Length > 12);
+        Assert.Equal(plan.Trips.Select(Trip), turned.Trips.Select(Trip));
+        Assert.Equal(plan.Claims, turned.Claims);
+
+        MorningPlan Plan(WorldRecords records) => MorningPlanner.Plan(records, 7, world.Settlements.Single(), null, true);
 
         static string Trip(Walker w) => $"{w.PersonId} {w.Activity} {w.Tool} {w.PlannedUnits} {w.PlannedWorkSeconds} {string.Join(",", w.Cells)}";
     }

@@ -313,7 +313,11 @@ public class WalkPresentationTests
 
         public DispatchView Dispatch { get; init; } = new(null, WalkOutcomes.Pending, []);
 
-        public bool TryCell(int column, int row, out CellView value) => throw new NotSupportedException();
+        public bool TryCell(int column, int row, out CellView value)
+        {
+            value = default;
+            return false;
+        }
 
         public bool TryCellAtCm(long xCm, long yCm, out int column, out int row) => throw new NotSupportedException();
 

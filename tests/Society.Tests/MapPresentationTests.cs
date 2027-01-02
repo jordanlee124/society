@@ -43,7 +43,8 @@ public class MapPresentationTests
         Assert.Equal(
             [
                 ("Cell", "1, 0"), ("Tick", "1"), ("Biome", "Lake"), ("Open water", "Yes"), ("Elevation", "5 m"),
-                ("Temperature", "17 °C"), ("Rain", "850 mm/year"), ("Fertility", "0%"),
+                ("Temperature", "17 °C"), ("Rain", "850 mm/year"), ("This season", "9 °C"),
+                ("Season rain", "174 mm"), ("Fertility", "0%"),
             ],
             CellReadout.Describe(host.Current, 1, 0)!);
         Assert.Null(CellReadout.Describe(host.Current, 2, 0));
@@ -56,7 +57,7 @@ public class MapPresentationTests
 
         string[] values = [.. CellReadout.Describe(HostFor(terrain).Current, 0, 0)!.Select(item => item.Value)];
 
-        Assert.Equal(["-12.34 m", "-0.5 °C", "0 mm/year", "12.3456%"], values[4..]);
+        Assert.Equal(["-12.34 m", "-0.5 °C", "0 mm/year", "-8.5 °C", "0 mm", "12.3456%"], values[4..10]);
     }
 
     [Theory]

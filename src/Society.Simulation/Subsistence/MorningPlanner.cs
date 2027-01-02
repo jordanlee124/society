@@ -53,7 +53,7 @@ internal sealed class MorningPlanner
             {
                 Adults = new Queue<ulong>(living[household.Id]
                     .Where(p => p.AgeYearsAt(tick) >= _catalogue.Walking.AdultYears && (p.XCm, p.YCm) == (centre.XCm, centre.YCm))
-                    .Select(p => p.Id)),
+                    .Select(p => p.Id).Order()),
                 ToolsLeft = household.Stock.Tools,
             });
         }
