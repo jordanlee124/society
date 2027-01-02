@@ -22,10 +22,12 @@ const string Usage = """
       --dump DIR   write canonical state for each checkpoint to DIR/tick-N.json
       --save FILE  save the world at the final tick
       --load FILE  continue a saved world
-      --cell C,R   QUERY: print a cell and its site data by column and row at the final tick
+      --cell C,R   QUERY: print a cell, its season, its wild stock and any field by column and row at the final tick
       --at-cm X,Y  QUERY: print the cell containing a position in centimetres
       --founding   QUERY: print the founding choice, its evidence and the current totals
-      --person ID  QUERY: print a person's activity, trip and time budget
+      --person ID  QUERY: print a person's stage, trip, cargo and time budget
+      --household ID
+                   QUERY: print a household's stores, needs, field, open shortages and totals
       --compare    list differing fields between two dumped states (exit 1 if any)
     """;
 
@@ -128,6 +130,11 @@ static int Simulate(RunOptions options)
         PrintPerson(view, person);
     }
 
+    if (options.Household is { } household)
+    {
+        PrintHousehold(view, household);
+    }
+
     return 0;
 }
 
@@ -160,10 +167,17 @@ static void PrintCell(TerrainMap terrain, IWorldView view, int column, int row)
             + $"annualRainMm={cell.AnnualRainMm} fertilityPpm={cell.FertilityPpm} biome={cell.BiomeKey} "
             + $"openWater={(cell.IsOpenWater ? "true" : "false")}"
         : $"cell={column},{row} outside");
-    if (!SiteMap.Of(terrain).TryCell(column, row, out SiteView site))
+    if (!SiteMap.Of(terrain).TryCell(column, row, out SiteView site) || !view.TrySite(column, row, out SiteStockView? wild))
     {
         return;
     }
+
+    WeatherView weather = view.Weather;
+    Console.WriteLine($"season={weather.Season.ToString().ToLowerInvariant()} startTick={weather.StartTick} rainPercent={weather.RainPercent} "
+        + $"temperatureDeciC={weather.TemperatureDeciC(cell)} rainMm={weather.RainMm(cell)}");
+    Console.WriteLine($"wild fish={wild.Now.FishGrams}/{wild.Full.FishGrams} forage={wild.Now.ForageGrams}/{wild.Full.ForageGrams} "
+        + $"timber={wild.Now.TimberGrams}/{wild.Full.TimberGrams}");
+    Console.WriteLine(Field(wild.Field));
 
     string deposits = string.Join(',', terrain.Deposits
         .Where(d => d.Column == column && d.Row == row)
@@ -192,19 +206,16 @@ static void PrintFounding(IWorldView view)
     }
 
     HistoryEvent start = founding.Event;
-    FoundingFacts facts = start.Facts!;
+    var facts = (FoundingFacts)start.Facts!;
     string camp = start.Cell is var (column, row) ? $"{column},{row}" : "none";
     Console.WriteLine($"founding={start.Kind} reason={start.Reason} tick={start.Tick} "
         + $"settlement={(start.Subject.IsAbsent ? "none" : start.Subject.Id)} cell={camp} eligible={facts.EligibleCount}");
     Console.WriteLine($"rejected {string.Join(' ', SiteRejections.InOrder.Select(reason => $"{reason}={facts.Rejected[reason]}"))}");
-    Console.WriteLine($"opening {Stock(facts.OpeningStock)}");
+    Console.WriteLine($"opening {facts.OpeningStock}");
     Console.WriteLine($"winner={Candidate(facts.Winner)}");
     Console.WriteLine($"runnerUp={Candidate(facts.RunnerUp)}");
     Console.WriteLine($"current tick={view.Tick} settlements={founding.Settlements.Count} households={founding.Households.Count} "
-        + $"people={founding.People.Count} {Stock(WorldState.TotalStock(founding.Households))}");
-
-    static string Stock(IEnumerable<KeyValuePair<string, long>> stock) =>
-        string.Join(' ', stock.Select(item => $"{item.Key}={item.Value}"));
+        + $"people={founding.People.Count} {WorldState.TotalStock(founding.Households)}");
 
     static string Candidate(FoundingCandidate? site) => site is null ? "none"
         : $"{site.Column},{site.Row} foundingPpm={site.FoundingPpm} geographyPpm={site.GeographyPpm} waterPpm={site.WaterPpm} "
@@ -223,7 +234,7 @@ static void PrintPerson(IWorldView view, ulong id)
         return;
     }
 
-    Console.WriteLine($"person={id} activity={person.Activity} position={person.Person.XCm},{person.Person.YCm} "
+    Console.WriteLine($"person={id} stage={person.Stage} position={person.Person.XCm},{person.Person.YCm} "
         + $"household={person.Person.HouseholdId} camp={person.Camp.Column},{person.Camp.Row}");
     if (person.Walk is not { } walk)
     {
@@ -231,14 +242,48 @@ static void PrintPerson(IWorldView view, ulong id)
         return;
     }
 
-    Console.WriteLine($"walk={walk.DestinationColumn},{walk.DestinationRow} departTick={walk.DepartTick} "
+    Console.WriteLine($"walk={walk.DestinationColumn},{walk.DestinationRow} activity={walk.Activity} departTick={walk.DepartTick} "
+        + $"planned={walk.PlannedUnits} done={walk.DoneUnits} tool={(walk.Tool ? "true" : "false")} {walk.Cargo} "
         + $"route={Points(walk.Route)} remaining={Points(walk.Remaining)}");
-    Console.WriteLine($"seconds outward={walk.OutwardSeconds} survey={walk.SurveySeconds} trip={walk.TripSeconds} "
-        + $"travelled={walk.TravelledSeconds} surveyed={walk.SurveyedSeconds} used={walk.UsedSeconds} left={walk.LeftSeconds} daily={walk.DailySeconds}");
+    Console.WriteLine($"seconds outward={walk.OutwardSeconds} work={walk.WorkSeconds} trip={walk.TripSeconds} "
+        + $"travelled={walk.TravelledSeconds} worked={walk.WorkedSeconds} used={walk.UsedSeconds} left={walk.LeftSeconds} daily={walk.DailySeconds}");
 
     static string Points(IReadOnlyCollection<PointCm> points) =>
         points.Count == 0 ? "none" : string.Join(';', points.Select(p => $"{p.XCm},{p.YCm}"));
 }
+
+static void PrintHousehold(IWorldView view, ulong id)
+{
+    if (!view.TryHousehold(id, out HouseholdView? home))
+    {
+        Console.WriteLine($"household={id} absent");
+        return;
+    }
+
+    Household household = home.Household;
+    Totals all = household.Accounts.Lifetime;
+    Console.WriteLine($"household={id} tick={view.Tick} members={string.Join(',', home.Members)} {household.Stock}");
+    Console.WriteLine($"protectedSeed={home.ProtectedSeedGrams} foodMilli={home.FoodMilli} foodNeedMilli={home.Need.FoodMilli} "
+        + $"fuelNeed={home.Need.FuelGrams} foodDays={Days(home.FoodTenthDays)} fuelDays={Days(home.FuelTenthDays)}");
+    Console.WriteLine($"carried {home.Carried}");
+    Console.WriteLine(Field(home.Field));
+    Console.WriteLine($"foodGap={Shortage(household.FoodGap)} fuelGap={Shortage(household.FuelGap)}");
+    Console.WriteLine($"lifetime foodDueMilli={all.FoodDueMilli} foodMissingMilli={all.FoodMissingMilli} fuelDue={all.FuelDueGrams} "
+        + $"fuelMissing={all.FuelMissingGrams} labourSeconds={all.LabourSeconds} travelSeconds={all.TravelSeconds} "
+        + $"seed={all.SeedGrams} cut={all.CutGrams} uncut={all.UncutLossGrams}");
+    Console.WriteLine($"extracted {all.Extracted}");
+    Console.WriteLine($"eaten {all.Eaten}");
+    Console.WriteLine($"spoiled {all.Spoiled}");
+
+    static string Days(long tenths) => $"{tenths / 10}.{tenths % 10}";
+
+    static string Shortage(Gap? gap) => gap is null ? "none"
+        : $"firstDay:{gap.FirstDay},shortDays:{gap.ShortDays},missing:{gap.Missing},event:{gap.StartEventId}";
+}
+
+static string Field(FieldView? view) => view is not { Field: var field } ? "field=none"
+    : $"field={view.Column},{view.Row} owner={field.HouseholdId} sownM2={field.SownM2} tendedM2={field.TendedM2} cutM2={field.CutM2} targetM2={view.TargetM2} "
+        + $"springRainPercent={field.SpringRainPercent?.ToString(CultureInfo.InvariantCulture) ?? "none"} ripe={field.RipeGrams} stored={field.StoredGrams}";
 
 static void Report(WorldState world, string? dumpDirectory)
 {
@@ -292,6 +337,8 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong? Tick
     public bool Founding { get; private init; }
 
     public ulong? Person { get; private init; }
+
+    public ulong? Household { get; private init; }
 
     public string? LoadFile { get; private init; }
 
@@ -347,6 +394,7 @@ internal sealed record RunOptions(ulong Seed, int Width, int Height, ulong? Tick
                 "--scenario" => throw new ArgumentException($"Unknown scenario {value}."),
                 "--cell" => options with { Cell = CellIndex(Pair(value)) },
                 "--person" => options with { Person = Unsigned(value) },
+                "--household" => options with { Household = Unsigned(value) },
                 "--at-cm" => options with { AtCm = Pair(value) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };

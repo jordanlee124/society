@@ -69,7 +69,25 @@ public sealed class StepContext
     /// <summary>People in ID order.</summary>
     public ImmutableArray<Person> People => _world.People;
 
+    /// <summary>Households in ID order.</summary>
+    public ImmutableArray<Household> Households => _world.Households;
+
+    public WorldEnvironment Environment => _world.Environment;
+
     public Transport Transport => _world.Transport;
+
+    public Definitions Definitions => _world.Definitions;
+
+    /// <summary>The records that food, fuel and work decisions read, as they stand now.</summary>
+    public WorldRecords Records => _world.Records;
+
+    /// <summary>History so far, including what this step has recorded.</summary>
+    public IReadOnlyList<HistoryEvent> Events => _world.Events;
+
+    /// <summary>Commits new stocks and accounts for the same households in the same order.</summary>
+    public void ReplaceHouseholds(ImmutableArray<Household> households) => _world.ReplaceHouseholds(households);
+
+    public void ReplaceEnvironment(WorldEnvironment environment) => _world.ReplaceEnvironment(environment);
 
     /// <summary>Commits trips and wear, the people with their new positions, and how they moved in this hour.</summary>
     /// <param name="motion">In ID order, without those who did not move. Shown by views and never saved.</param>
@@ -83,6 +101,11 @@ public sealed class StepContext
 
     public void Record(string kind, EntityRef subject = default) =>
         _world.Record(Boundary.Tick, kind, subject);
+
+    /// <summary>Records an event with its facts, actors, causes, cell and reason at this boundary.</summary>
+    /// <param name="entry">Its ID and tick are filled in here.</param>
+    /// <returns>The ID it was given.</returns>
+    public ulong Record(HistoryEvent entry) => _world.Record(entry with { Tick = Boundary.Tick });
 
     public void Schedule(ulong dueTick, string kind, EntityRef subject = default)
     {
@@ -178,7 +201,7 @@ public sealed class WorldSimulation
     /// The rules that the game and the runner share. Register each new system and command handler here, so that both
     /// hosts and their saves agree on what can be continued.
     /// </summary>
-    public static WorldSimulation CreateStandard(WorldState world) => new(world, [new WalkingSystem()]);
+    public static WorldSimulation CreateStandard(WorldState world) => new(world, SubsistenceSystems.Create());
 
     public WorldState World { get; }
 

@@ -16,8 +16,10 @@ public partial class MapView : CanvasLayer
     private const double KeyZoom = 1.25;
     private const double NoticeSeconds = 6;
 
-    // Fits the longest river rows, so that selecting a river cell never resizes the map.
-    private const float SidePanelWidth = 300;
+    private const int EventLimit = 6;
+
+    // Fits the longest rows, so that no selection ever resizes the map or cuts off a value.
+    private const float SidePanelWidth = 360;
 
     private readonly SpeedMeter _speed = new();
     private readonly IntervalClock _interval = new();
@@ -32,14 +34,15 @@ public partial class MapView : CanvasLayer
     private Control _settlement = null!;
     private IWorldView? _foundingView;
     private (HistoryEvent? Event, IReadOnlyList<Household>? Households, int Residents)? _shownFounding;
-    private ulong[] _shownWalkers = [];
+    private (LinkKind, ulong)[] _shownLinks = [];
     private VBoxContainer _legend = null!;
     private Control _notice = null!;
     private Label _noticeText = null!;
     private Button _loadBackup = null!;
     private double _noticeLeft;
     private Label _title = null!;
-    private VBoxContainer _walkers = null!;
+    private VBoxContainer _links = null!;
+    private Label _season = null!;
     private Button _watch = null!;
     private Button _replayButton = null!;
     private Label _watchNote = null!;
@@ -48,7 +51,8 @@ public partial class MapView : CanvasLayer
     private WalkReplay? _replay;
     private WatchStop? _shownStop;
     private ulong? _watched;
-    private (IWorldView View, (int, int)? Cell, ulong? Person, ulong? Camp)? _shownSelection;
+    private WeatherView? _shownWeather;
+    private (IWorldView View, (int, int)? Cell, ulong? Person, ulong? Camp, ulong? Household)? _shownSelection;
 
     public event Action? SaveRequested;
 
@@ -80,7 +84,8 @@ public partial class MapView : CanvasLayer
         _noticeText = GetNode<Label>("%NoticeText");
         _loadBackup = GetNode<Button>("%LoadBackup");
         _title = GetNode<Label>("%SelectionTitle");
-        _walkers = GetNode<VBoxContainer>("%Walkers");
+        _links = GetNode<VBoxContainer>("%Links");
+        _season = GetNode<Label>("%Season");
         _watch = GetNode<Button>("%Watch");
         _replayButton = GetNode<Button>("%Replay");
         _watchNote = GetNode<Label>("%WatchNote");
@@ -294,6 +299,7 @@ public partial class MapView : CanvasLayer
         _pause.Text = _host.IsPaused ? "Resume" : "Pause";
         _step.Disabled = !_host.IsPaused;
         _clock.Text = CellReadout.Clock(view.Tick);
+        ShowSeason(view);
         _achieved.Text = _host.IsPaused ? "Paused"
             : _speed.HoursPerSecond is { } speed ? $"Running at {speed:0.0}×, 1× requested"
             : "Running, 1× requested";
@@ -305,7 +311,7 @@ public partial class MapView : CanvasLayer
 
     private void ShowSelection(IWorldView view)
     {
-        var selection = (view, Canvas.Selected, Canvas.SelectedPerson, Canvas.SelectedCamp);
+        var selection = (view, Canvas.Selected, Canvas.SelectedPerson, Canvas.SelectedCamp, Canvas.SelectedHousehold);
         if (Equals(selection, _shownSelection))
         {
             return;
@@ -316,7 +322,8 @@ public partial class MapView : CanvasLayer
         if (Canvas.Selected is var (column, row)
             && CellReadout.Describe(view, column, row, Canvas.RiverFrom(column, row)) is { } cell)
         {
-            text = new InspectorText("Selected cell", "", [.. cell, .. WalkReadout.Wear(view, column, row)], []);
+            text = new InspectorText(
+                "Selected cell", CellReadout.Explain(view, column, row), [.. cell, .. WalkReadout.Wear(view, column, row)], []);
         }
         else if (Canvas.SelectedPerson is { } id && view.TryPerson(id, out PersonView? person))
         {
@@ -326,49 +333,66 @@ public partial class MapView : CanvasLayer
         {
             text = WalkReadout.Describe(view, camp);
         }
+        else if (Canvas.SelectedHousehold is { } home && view.TryHousehold(home, out HouseholdView? household))
+        {
+            text = HouseholdReadout.Describe(view, household);
+        }
 
         bool isEmpty = text.Rows.Count == 0;
         _title.Text = text.Title;
         _hint.Text = isEmpty ? "Click the map to inspect a cell, a camp or a person." : text.Sentence;
         _hint.Visible = _hint.Text.Length > 0;
         ShowRows(_names, _values, text.Rows);
-        ShowWalkers(text.Walkers);
+        ShowLinks(text.Links);
     }
 
-    private void ShowWalkers(IReadOnlyList<(ulong Id, string Label)> walkers)
+    private void ShowLinks(IReadOnlyList<InspectorLink> links)
     {
-        _walkers.Visible = walkers.Count > 0;
-        if (walkers.Select(w => w.Id).SequenceEqual(_shownWalkers))
+        _links.Visible = links.Count > 0;
+        if (links.Select(link => (link.Kind, link.Id)).SequenceEqual(_shownLinks))
         {
             // Keeping the buttons lets a click finish after the hour has changed.
-            foreach ((Node child, (_, string label)) in _walkers.GetChildren().Zip(walkers))
+            foreach ((Node child, InspectorLink link) in _links.GetChildren().Zip(links))
             {
-                ((Button)child).Text = label;
+                ((Button)child).Text = link.Label;
             }
 
             return;
         }
 
-        _shownWalkers = [.. walkers.Select(w => w.Id)];
-        foreach (Node child in _walkers.GetChildren())
+        _shownLinks = [.. links.Select(link => (link.Kind, link.Id))];
+        foreach (Node child in _links.GetChildren())
         {
-            _walkers.RemoveChild(child);
+            _links.RemoveChild(child);
             child.QueueFree();
         }
 
-        foreach ((ulong walker, string label) in walkers)
+        foreach (InspectorLink link in links)
         {
             var button = new Button
             {
-                Text = label, FocusMode = Control.FocusModeEnum.None, Alignment = HorizontalAlignment.Left,
+                Text = link.Label, FocusMode = Control.FocusModeEnum.None, Alignment = HorizontalAlignment.Left,
                 TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             };
-            button.Pressed += () =>
-            {
-                Canvas.SelectPerson(walker);
-                ShowWalk(walker);
-            };
-            _walkers.AddChild(button);
+            button.Pressed += () => Follow(link);
+            _links.AddChild(button);
+        }
+    }
+
+    private void Follow(InspectorLink link)
+    {
+        switch (link.Kind)
+        {
+            case LinkKind.Person:
+                Canvas.SelectPerson(link.Id);
+                ShowWalk(link.Id);
+                break;
+            case LinkKind.Household:
+                Canvas.SelectHousehold(link.Id);
+                break;
+            case LinkKind.Camp:
+                Canvas.SelectCamp(link.Id);
+                break;
         }
     }
 
@@ -378,7 +402,7 @@ public partial class MapView : CanvasLayer
         bool canWatch = Canvas.SelectedCamp is not null
             || (Canvas.SelectedPerson is { } person && (view.Dispatch.Tick is null || view.Dispatch.WalkerIds.Contains(person)));
         _watch.Visible = canWatch || _host!.Watching is not null;
-        _watch.Text = _host!.Watching is null ? "Watch survey" : "Cancel watch";
+        _watch.Text = _host!.Watching is null ? "Watch next trip" : "Cancel watch";
         _replayButton.Visible = _host.Stop is not null && _host.IsPaused;
         _replayButton.Text = _replay is null ? "Replay walk" : "Stop replay";
         _watchNote.Text = _host.Watching is { } watched
@@ -407,6 +431,7 @@ public partial class MapView : CanvasLayer
         }
 
         _foundingView = view;
+        ShowEvents(view);
         FoundingView? founding = view.Founding;
         var shown = (founding?.Event, founding?.Households, Camps(view).Sum(camp => camp.Residents));
         if (Equals(shown, _shownFounding))
@@ -426,6 +451,25 @@ public partial class MapView : CanvasLayer
         ShowRows(GetNode<Label>("%FoundingNames"), GetNode<Label>("%FoundingValues"), text.Facts);
         GetNode<Label>("%EvidenceTitle").Text = text.EvidenceTitle;
         ShowRows(GetNode<Label>("%EvidenceNames"), GetNode<Label>("%EvidenceValues"), text.Evidence);
+    }
+
+    private void ShowSeason(IWorldView view)
+    {
+        WeatherView weather = view.Weather;
+        if (weather != _shownWeather)
+        {
+            _shownWeather = weather;
+            _season.Text = CellReadout.Season(weather);
+            _season.TooltipText = _season.Text;
+        }
+    }
+
+    // Each household event belongs to the only settlement there is.
+    private void ShowEvents(IWorldView view)
+    {
+        string text = string.Join('\n', EventReadout.Describe(view.RecentEvents(EventLimit)));
+        GetNode<Label>("%Events").Text = text;
+        GetNode<Control>("%RecentEvents").Visible = text.Length > 0;
     }
 
     private static void ShowRows(Label names, Label values, IReadOnlyList<(string Label, string Value)> rows)
@@ -461,6 +505,16 @@ public partial class MapView : CanvasLayer
             var swatch = new ColorRect { Color = Rgb(TerrainPalette.RgbOf(Biomes.Grass)) };
             swatch.Draw += () => MapCanvas.DrawPathSwatch(swatch);
             AddLegendRow(swatch, "Trodden path, seen close up");
+            foreach ((FieldLook look, string name, _, _) in FieldPicture.Entries)
+            {
+                var field = new ColorRect { Color = Rgb(TerrainPalette.RgbOf(Biomes.Grass)) };
+                field.Draw += () => LandPainter.DrawFieldSwatch(field, look);
+                AddLegendRow(field, name);
+            }
+
+            var wood = new ColorRect { Color = Rgb(TerrainPalette.RgbOf(Biomes.Forest)) };
+            wood.Draw += () => LandPainter.DrawThinWoodSwatch(wood);
+            AddLegendRow(wood, "Forest with felled trees");
         }
     }
 

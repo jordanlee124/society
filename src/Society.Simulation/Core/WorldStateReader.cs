@@ -8,14 +8,14 @@ namespace Society.Simulation;
 /// </summary>
 internal static class WorldStateReader
 {
-    public static WorldState Read(ReadOnlySpan<byte> payload)
+    public static WorldState Read(ReadOnlySpan<byte> payload, Definitions definitions)
     {
-        CheckCompatibility(payload);
+        CheckCompatibility(payload, definitions.Catalogue.Digest);
         var reader = new CanonicalReader(payload);
         WorldState world;
         try
         {
-            world = ReadRoot(ref reader, payload.Length);
+            world = ReadRoot(ref reader, payload.Length, definitions);
         }
         catch (Exception error) when (IsMalformed(error))
         {
@@ -35,7 +35,7 @@ internal static class WorldStateReader
     /// <summary>
     /// Finds the three version fields without assuming the rest of the layout, which another version may have changed.
     /// </summary>
-    private static void CheckCompatibility(ReadOnlySpan<byte> payload)
+    private static void CheckCompatibility(ReadOnlySpan<byte> payload, string contentDigest)
     {
         ulong? schema = null;
         ulong? rules = null;
@@ -72,7 +72,7 @@ internal static class WorldStateReader
 
         Require(SaveErrors.UnsupportedSchema, "schemaVersion", schema?.ToString(), $"{WorldState.SchemaVersion}");
         Require(SaveErrors.IncompatibleRules, "rulesVersion", rules?.ToString(), $"{SimulationInfo.RulesVersion}");
-        Require(SaveErrors.ContentMismatch, "contentDigest", content, CanonicalState.ContentDigest);
+        Require(SaveErrors.ContentMismatch, "contentDigest", content, contentDigest);
 
         // Leaves the reader at the start of the core object.
         static bool FindCore(ref Utf8JsonReader json)
@@ -119,7 +119,7 @@ internal static class WorldStateReader
             new(SaveErrors.InvalidState, $"core.{field}: {problem}.");
     }
 
-    private static WorldState ReadRoot(ref CanonicalReader reader, int payloadBytes)
+    private static WorldState ReadRoot(ref CanonicalReader reader, int payloadBytes, Definitions definitions)
     {
         reader.BeginObject();
         reader.Section("core");
@@ -171,14 +171,16 @@ internal static class WorldStateReader
         WorldScale.ValidateDimensions(width, height);
         reader.EndObject();
 
+        Catalogue catalogue = definitions.Catalogue;
+        WorldEnvironment environment = EnvironmentReader.Read(ref reader, clock, catalogue);
         reader.Section("history");
         reader.Key("history");
         List<HistoryEvent> events = ReadHistory(ref reader, clock, nextIds.GetValueOrDefault(EntityTypes.Event, 1UL), width, height);
 
-        var (settlements, households, people) = SettlementReader.ReadRecords(ref reader, width, height);
+        var (settlements, households, people) = SettlementReader.ReadRecords(ref reader, width, height, clock, catalogue);
         reader.Section("settlements");
         HistoryEvent? founding = events.Count > 0 && FoundingEvents.IsReserved(events[0].Kind) ? events[0] : null;
-        SettlementReader.CheckFounding(founding, settlements, households, people, nextIds, seed, width, height, clock);
+        SettlementReader.CheckFounding(founding, settlements, households, people, nextIds, seed, width, height, clock, catalogue);
         RequireIssued(EntityTypes.Settlement, settlements.Length);
         RequireIssued(EntityTypes.Household, households.Length);
         RequireIssued(EntityTypes.Person, people.Length);
@@ -194,16 +196,24 @@ internal static class WorldStateReader
         if (clock == 0 && founding is not null)
         {
             reader.Section("history.events");
-            SettlementReader.CheckEvidence(founding.Facts!, terrain, seed);
+            SettlementReader.CheckEvidence((FoundingFacts)founding.Facts!, terrain, seed, catalogue.Site);
         }
 
         Transport transport = TransportReader.Read(ref reader);
-        TransportReader.Check(transport, terrain, settlements, people, clock);
+        var records = new WorldRecords(seed, catalogue, terrain, settlements, households, people, environment, transport);
+        TransportReader.Check(records, clock);
+        var audit = new SubsistenceAudit(records, events, definitions, clock);
+        reader.Section("environment");
+        audit.CheckEnvironment();
+        reader.Section("settlements.households");
+        audit.CheckHouseholds();
+        reader.Section("history.events");
+        audit.CheckEvents();
         reader.Section("transport");
         reader.EndObject();
         reader.End();
         return WorldState.Restore(seed, settings, terrain, clock, cursor, nextIds, commands, work, events,
-            settlements, households, people, transport);
+            settlements, households, people, transport, environment, definitions);
 
         // Records run from ID 1 without gaps, as CheckFounding required.
         void RequireIssued(string type, int count) => Require(
@@ -297,7 +307,7 @@ internal static class WorldStateReader
             }
 
             reader.Key("facts");
-            FoundingFacts? facts = SettlementReader.ReadFacts(ref reader);
+            EventFacts? facts = FactsCodec.Read(ref reader);
             reader.Key("id");
             ulong id = reader.Unsigned();
             Require(id > lastId && id < nextEvent, $"{id} must rise from {lastId} and stay below next ID {nextEvent}");
@@ -317,7 +327,8 @@ internal static class WorldStateReader
             EntityRef subject = reader.Reference();
             reader.Key("tick");
             ulong tick = reader.Unsigned();
-            Require(founding ? tick == 0 : facts is null, founding ? "a founding is at tick 0" : "only a founding has facts");
+            Require(!founding || tick == 0, "a founding is at tick 0");
+            Require(facts?.GetType() == FactsOf(kind), $"'{kind}' has the wrong facts");
             Require((tick > 0 || founding) && tick >= lastTick && tick <= clock, $"{tick} must be from {Math.Max(1, lastTick)} to {clock}");
             events.Add(new HistoryEvent(id, tick, kind, subject)
             {
@@ -331,6 +342,15 @@ internal static class WorldStateReader
         reader.Section("history");
         reader.EndObject();
         return events;
+
+        static Type? FactsOf(string kind) => kind switch
+        {
+            FoundingEvents.Founded or FoundingEvents.Failed => typeof(FoundingFacts),
+            SubsistenceEvents.FirstHarvest => typeof(HarvestFacts),
+            SubsistenceEvents.CropFailed => typeof(CropFailureFacts),
+            SubsistenceEvents.ShortageStarted or SubsistenceEvents.ShortageEnded => typeof(ShortageFacts),
+            _ => null,
+        };
 
         static int Order(EntityRef first, EntityRef second) =>
             string.CompareOrdinal(first.Type, second.Type) is not 0 and var byType ? byType : first.Id.CompareTo(second.Id);

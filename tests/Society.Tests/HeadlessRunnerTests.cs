@@ -19,6 +19,7 @@ public class HeadlessRunnerTests
         Assert.StartsWith("tick=24 root=", lines[1]);
         Assert.StartsWith("tick=168 root=", lines[^1]);
         Assert.Contains(" core=", lines[^1]);
+        Assert.Contains(" environment=", lines[^1]);
         Assert.Contains(" history=", lines[^1]);
         Assert.Contains(" terrain=", lines[^1]);
         Assert.Contains(" transport=", lines[^1]);

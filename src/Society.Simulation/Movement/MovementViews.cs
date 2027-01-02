@@ -23,8 +23,8 @@ public readonly record struct PointCm(long XCm, long YCm)
 /// <param name="CandidatesExamined">Index entries tested against the bounds, including repeats in several buckets.</param>
 public sealed record QueryPage<T>(IReadOnlyList<T> Rows, ulong? Next, int BucketsVisited, int CandidatesExamined);
 
-/// <param name="Activity">One of <see cref="WalkStages"/>.</param>
-public sealed record PersonRow(ulong Id, ulong HouseholdId, long XCm, long YCm, string Activity);
+/// <param name="Stage">One of <see cref="WalkStages"/>.</param>
+public sealed record PersonRow(ulong Id, ulong HouseholdId, long XCm, long YCm, string Stage);
 
 /// <summary>A position at a number of seconds into the elapsed hour.</summary>
 public readonly record struct TimedWaypoint(int Second, long XCm, long YCm);
@@ -46,27 +46,31 @@ public sealed record WearRow(int LowCell, int HighCell, PointCm From, PointCm To
 public sealed record DispatchView(ulong? Tick, string Outcome, ImmutableArray<ulong> WalkerIds);
 
 /// <summary>One person at the committed tick.</summary>
-/// <param name="Activity">One of <see cref="WalkStages"/>.</param>
+/// <param name="Stage">One of <see cref="WalkStages"/>.</param>
 /// <param name="Walk">Today's trip, or null. A finished trip stays until midnight.</param>
 /// <param name="LastHour">Movement in the last completed hour, or empty if the person did not move.</param>
 public sealed record PersonView(
-    Person Person, Settlement Camp, string Activity, WalkView? Walk, ImmutableArray<TimedWaypoint> LastHour);
+    Person Person, Settlement Camp, string Stage, WalkView? Walk, ImmutableArray<TimedWaypoint> LastHour);
 
-/// <summary>A trip with its time budget, in seconds.</summary>
+/// <summary>A trip with its work and time budget, in seconds.</summary>
+/// <param name="Activity">One of <see cref="Activities"/>.</param>
 /// <param name="Route">Cell centres from camp to destination.</param>
 /// <param name="Remaining">
 /// The way still to walk: the current position, then every centre up to the return to camp. Empty when done.
 /// </param>
 /// <param name="OutwardSeconds">Planned time one way. The way back takes the same.</param>
-/// <param name="SurveySeconds">Planned time at the destination.</param>
-/// <param name="UsedSeconds">Spent today, which is the sum of the travelled and surveyed seconds.</param>
+/// <param name="WorkSeconds">Planned time at the destination.</param>
+/// <param name="UsedSeconds">Spent today, which is the sum of the travelled and worked seconds.</param>
 /// <param name="DailySeconds">What one person may spend in a day.</param>
+/// <param name="PlannedUnits">Grams or square metres, as <see cref="Activities"/> says.</param>
+/// <param name="DoneUnits">How much of it is finished.</param>
 public sealed record WalkView(
-    int DestinationColumn, int DestinationRow, ulong DepartTick,
+    string Activity, int DestinationColumn, int DestinationRow, ulong DepartTick,
     ImmutableArray<PointCm> Route, ImmutableArray<PointCm> Remaining,
-    long OutwardSeconds, long SurveySeconds, long TravelledSeconds, long SurveyedSeconds, long UsedSeconds, long DailySeconds)
+    long OutwardSeconds, long WorkSeconds, long TravelledSeconds, long WorkedSeconds, long UsedSeconds, long DailySeconds,
+    long PlannedUnits, long DoneUnits, bool Tool, Stock Cargo)
 {
-    public long TripSeconds => 2 * OutwardSeconds + SurveySeconds;
+    public long TripSeconds => 2 * OutwardSeconds + WorkSeconds;
 
     public long LeftSeconds => TripSeconds - UsedSeconds;
 }

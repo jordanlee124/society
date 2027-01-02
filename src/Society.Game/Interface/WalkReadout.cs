@@ -3,78 +3,177 @@ using Society.Simulation;
 
 namespace Society.Game;
 
-/// <summary>What the inspector shows about a person or a camp.</summary>
-/// <param name="Walkers">A button label for each of the day's walkers.</param>
+public enum LinkKind
+{
+    Person,
+    Household,
+    Camp,
+}
+
+/// <summary>A button in the inspector that selects something else.</summary>
+public sealed record InspectorLink(LinkKind Kind, ulong Id, string Label);
+
+/// <summary>What the inspector shows about a selection.</summary>
 public sealed record InspectorText(
-    string Title, string Sentence, IReadOnlyList<(string Label, string Value)> Rows,
-    IReadOnlyList<(ulong Id, string Label)> Walkers);
+    string Title, string Sentence, IReadOnlyList<(string Label, string Value)> Rows, IReadOnlyList<InspectorLink> Links);
 
 /// <summary>Text about people, camps and worn ground, all of it read from the view. Has no Godot types.</summary>
 public static class WalkReadout
 {
     public static InspectorText Describe(PersonView person, ulong tick)
     {
+        ulong household = person.Person.HouseholdId;
         List<(string Label, string Value)> rows =
         [
-            ("Tick", Number(tick)),
-            ("Household", Number(person.Person.HouseholdId)),
-            ("Age", $"{Number(person.Person.AgeYearsAt(tick))} years"),
-            ("Camp", Cell(person.Camp.Column, person.Camp.Row)),
+            ("Tick", Amount.Number(tick)),
+            ("Age", $"{Amount.Number(person.Person.AgeYearsAt(tick))} years"),
+            ("Camp", Amount.Cell(person.Camp.Column, person.Camp.Row)),
         ];
         if (person.Walk is { } walk)
         {
             decimal share = decimal.Round(100m * walk.TripSeconds / walk.DailySeconds, 1);
             rows.AddRange(
             [
-                ("Destination", Cell(walk.DestinationColumn, walk.DestinationRow)),
+                ("Place of work", Amount.Cell(walk.DestinationColumn, walk.DestinationRow)),
                 ("Leaves", Clock(walk.DepartTick)),
+                ("Planned", Amount.Units(walk.Activity, walk.PlannedUnits)),
+                ("Finished", Amount.Units(walk.Activity, walk.DoneUnits)),
+                ("Carrying", Cargo(walk.Cargo)),
+                ("Tool", walk.Tool ? "Taken" : Activities.UsesTool(walk.Activity) ? "None, slower work" : "Not needed"),
                 ("Way out", Duration(walk.OutwardSeconds)),
+                ("Work", Duration(walk.WorkSeconds)),
                 ("Whole trip", Duration(walk.TripSeconds)),
-                ("Share of day", $"{Number(share)}% of {Duration(walk.DailySeconds)}"),
+                ("Share of day", $"{Amount.Number(share)}% of {Duration(walk.DailySeconds)}"),
                 ("Used today", Duration(walk.UsedSeconds)),
                 ("Left of trip", Duration(walk.LeftSeconds)),
             ]);
         }
 
-        string sentence = person.Activity switch
-        {
-            WalkStages.Waiting => $"Waiting at camp to leave at {Clock(person.Walk!.DepartTick)}.",
-            WalkStages.AtCamp => "At camp, with no trip today.",
-            _ => $"{Name(person)}.",
-        };
-        return new InspectorText($"Person {Number(person.Person.Id)}", sentence, rows, []);
+        return new InspectorText(
+            $"Person {Amount.Number(person.Person.Id)}",
+            person.Walk is null ? "At camp, with no trip today." : $"{Amount.UpperFirst(Doing(person))}.", rows,
+            [new InspectorLink(LinkKind.Household, household, $"Household {Amount.Number(household)}")]);
     }
 
+    /// <summary>Reads every household and walker of the camp, so call it once a tick at most.</summary>
     public static InspectorText Describe(IWorldView view, CampRow camp)
     {
-        WalkingRules rules = Catalogue.Current.Walking;
+        IReadOnlyList<HouseholdView> households = HouseholdReadout.All(view, camp.Id);
+        List<(string Label, string Value)> rows =
+        [
+            ("Tick", Amount.Number(view.Tick)),
+            ("Cell", Amount.Cell(camp.Column, camp.Row)),
+            ("Residents", Amount.Number(camp.Residents)),
+            ("Households", Amount.Number(households.Count)),
+            ("Food at home", Amount.Rations(households.Sum(h => h.FoodMilli))),
+            ("Fuel at home", Amount.Kilograms(households.Sum(h => h.Household.Stock.Firewood))),
+        ];
+        if (households.MinBy(h => (h.FoodTenthDays, h.Household.Id)) is { } hungriest
+            && households.MinBy(h => (h.FuelTenthDays, h.Household.Id)) is { } coldest)
+        {
+            rows.Add(("Least food", $"{Amount.Days(hungriest.FoodTenthDays)}, household {Amount.Number(hungriest.Household.Id)}"));
+            rows.Add(("Least fuel", $"{Amount.Days(coldest.FuelTenthDays)}, household {Amount.Number(coldest.Household.Id)}"));
+        }
+
+        string[] sentences =
+        [
+            Work(view, camp),
+            .. Short("food", h => h.FoodGap), .. Short("fuel", h => h.FuelGap),
+        ];
+        return new InspectorText(
+            "Camp", string.Join('\n', sentences), rows,
+            [.. households.Select(h => new InspectorLink(LinkKind.Household, h.Household.Id, HouseholdReadout.Line(h)))]);
+
+        IEnumerable<string> Short(string need, Func<Household, Gap?> gap)
+        {
+            string[] ids = [.. households.Where(h => gap(h.Household) is not null).Select(h => Amount.Number(h.Household.Id))];
+            return ids.Length == 0 ? [] : [$"Short of {need}: {(ids.Length == 1 ? "household" : "households")} {Amount.List(ids)}."];
+        }
+    }
+
+    /// <summary>What a person is doing, in words that fit after a colon.</summary>
+    public static string Doing(PersonView person)
+    {
+        if (person.Walk is not { } walk)
+        {
+            return "at camp";
+        }
+
+        (string aim, string work) = Words(walk.Activity);
+        return person.Stage switch
+        {
+            WalkStages.Outbound when walk.UsedSeconds == 0 => $"leaving to {aim}",
+            WalkStages.Outbound => $"walking out to {aim}",
+            WalkStages.Work => work,
+            WalkStages.Return => $"walking back from {work}",
+            WalkStages.Done => $"back after {work}",
+            _ => throw new ArgumentOutOfRangeException(nameof(person), person.Stage, "Unknown stage."),
+        };
+    }
+
+    /// <summary>Who is out and on what, or why nobody went.</summary>
+    private static string Work(IWorldView view, CampRow camp)
+    {
         DispatchView dispatch = view.Dispatch;
-        var walkers = new List<(ulong Id, string Label)>();
-        WalkView? trip = null;
+        switch (dispatch.Outcome)
+        {
+            case WalkOutcomes.Pending:
+                return $"Nobody has been sent out yet today. Work is given out at {Catalogue.Current.Walking.StartHour:00}:00.";
+            case WalkOutcomes.NoAdult:
+                return "Nobody was sent out today. The camp has no adult to send.";
+            case WalkOutcomes.NoTask:
+                return "Nobody was sent out today. No household had work that it needed and could do.";
+            case WalkOutcomes.Assigned:
+                break;
+            default:
+                throw new ArgumentException($"Unknown dispatch outcome {dispatch.Outcome}.", nameof(view));
+        }
+
+        int back = 0;
+        var away = new List<string>();
         foreach (ulong id in dispatch.WalkerIds)
         {
-            if (view.TryPerson(id, out PersonView? walker) && walker.Camp.Id == camp.Id)
+            if (view.TryPerson(id, out PersonView? person) && person.Camp.Id == camp.Id && person.Walk is { } walk)
             {
-                trip ??= walker.Walk;
-                walkers.Add((id, $"Person {Number(id)}: {LowerFirst(Name(walker))}"));
+                back += person.Stage == WalkStages.Done ? 1 : 0;
+                away.AddRange(person.Stage == WalkStages.Done ? [] : [walk.Activity]);
             }
         }
 
-        string sentence = dispatch.Outcome switch
+        if (away.Count + back == 0)
         {
-            WalkOutcomes.Pending => $"Nobody has been sent out yet today. Walkers are chosen at {rules.StartHour:00}:00.",
-            WalkOutcomes.Assigned when trip is not null =>
-                $"{(walkers.Count == 1 ? "1 person was" : $"{Number(walkers.Count)} people were")} sent today to survey the wood "
-                + $"at {Cell(trip.DestinationColumn, trip.DestinationRow)}.",
-            WalkOutcomes.Assigned => "Nobody from this camp was sent today.",
-            WalkOutcomes.NoAdult => "Nobody was sent today. The camp has no adult to send.",
-            WalkOutcomes.NoReachableWood => "Nobody was sent today. No wood can be reached, surveyed and left again in a working day.",
-            _ => throw new ArgumentException($"Unknown dispatch outcome {dispatch.Outcome}.", nameof(view)),
-        };
-        return new InspectorText(
-            "Camp", sentence,
-            [("Tick", Number(view.Tick)), ("Cell", Cell(camp.Column, camp.Row)), ("Residents", Number(camp.Residents))], walkers);
+            return "Nobody from this camp was sent out today.";
+        }
+
+        string home = back == 0 ? "" : $" {Amount.People(back)} came back earlier.";
+        if (away.Count == 0)
+        {
+            return $"Nobody is out now. {Amount.People(back)} came back from work today.";
+        }
+
+        string[] jobs =
+        [
+            .. away.GroupBy(activity => activity).OrderByDescending(job => job.Count()).ThenBy(job => job.Key, StringComparer.Ordinal)
+                .Select(job => $"{Amount.Number(job.Count())} {Words(job.Key).Work}"),
+        ];
+        return $"{Amount.People(away.Count)} {(away.Count == 1 ? "is" : "are")} out: {Amount.List(jobs)}.{home}";
     }
+
+    private static (string Aim, string Work) Words(string activity) => activity switch
+    {
+        Activities.Wood => ("gather firewood", "gathering firewood"),
+        Activities.Forage => ("gather wild food", "gathering wild food"),
+        Activities.Fish => ("fish", "fishing"),
+        Activities.Haul => ("haul grain home", "hauling grain home"),
+        Activities.Sow => ("sow the field", "sowing the field"),
+        Activities.Tend => ("tend the crop", "tending the crop"),
+        Activities.Cut => ("cut grain", "cutting grain"),
+        _ => throw new ArgumentOutOfRangeException(nameof(activity), activity, "Unknown activity."),
+    };
+
+    private static string Cargo(Stock cargo) => cargo == Stock.Empty ? "Nothing"
+        : string.Join(", ", cargo.Where(item => item.Value > 0)
+            .Select(item => $"{Amount.Quantity(item.Key, item.Value)} {Amount.Good(item.Key).ToLowerInvariant()}"));
 
     /// <summary>A row for each worn way between the cell and a neighbour.</summary>
     public static IReadOnlyList<(string Label, string Value)> Wear(IWorldView view, int column, int row)
@@ -85,8 +184,8 @@ public static class WalkReadout
             .Select(wear =>
             {
                 int other = wear.LowCell == cell ? wear.HighCell : wear.LowCell;
-                string passes = $"{Number(wear.Passes)} {(wear.Passes == 1 ? "pass" : "passes")}";
-                return ($"Worn to {Cell(other % view.WidthCells, other / view.WidthCells)}", wear.IsPath ? $"{passes}, path" : passes);
+                string passes = $"{Amount.Number(wear.Passes)} {(wear.Passes == 1 ? "pass" : "passes")}";
+                return ($"Worn to {Amount.Cell(other % view.WidthCells, other / view.WidthCells)}", wear.IsPath ? $"{passes}, path" : passes);
             })];
     }
 
@@ -95,31 +194,13 @@ public static class WalkReadout
     {
         string[] parts =
         [
-            .. seconds >= 3_600 ? [$"{Number(seconds / 3_600)} h"] : Array.Empty<string>(),
-            .. seconds / 60 % 60 > 0 ? [$"{Number(seconds / 60 % 60)} min"] : Array.Empty<string>(),
-            .. seconds % 60 > 0 || seconds == 0 ? [$"{Number(seconds % 60)} s"] : Array.Empty<string>(),
+            .. seconds >= 3_600 ? [$"{Amount.Number(seconds / 3_600)} h"] : Array.Empty<string>(),
+            .. seconds / 60 % 60 > 0 ? [$"{Amount.Number(seconds / 60 % 60)} min"] : Array.Empty<string>(),
+            .. seconds % 60 > 0 || seconds == 0 ? [$"{Amount.Number(seconds % 60)} s"] : Array.Empty<string>(),
         ];
         return string.Join(' ', parts);
     }
 
-    private static string Name(PersonView person) => person.Activity switch
-    {
-        WalkStages.Waiting => "Waiting to leave",
-        WalkStages.Outbound when person.Walk!.UsedSeconds == 0 => "Leaving for the wood",
-        WalkStages.Outbound => "Walking to the wood",
-        WalkStages.Survey => "Surveying the wood",
-        WalkStages.Return => "Walking back to camp",
-        WalkStages.Done => "Back at camp after the survey",
-        WalkStages.AtCamp => "At camp",
-        _ => throw new ArgumentOutOfRangeException(nameof(person), person.Activity, "Unknown activity."),
-    };
-
-    private static string LowerFirst(string text) => char.ToLowerInvariant(text[0]) + text[1..];
-
     private static string Clock(ulong tick) =>
         string.Create(CultureInfo.InvariantCulture, $"{SimulationCalendar.DateAt(tick).Hour:00}:00");
-
-    private static string Cell(int column, int row) => $"{Number(column)}, {Number(row)}";
-
-    private static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 }

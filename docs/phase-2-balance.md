@@ -66,11 +66,11 @@ Use completed years plus `(37 × personId) mod 365` days at entry, so birthdays 
 | Firewood | 24,000 g | 288,000 g |
 | Tools | 1 whole tool | 12 tools |
 
-These are the P2.4 accounts. For P2.2 use the [next version](#p22-catalogue-for-implementation). One adult-day is 1,000 milli-rations. At 600 g of grain per ration the group carries 1,440 adult-days of food equivalent, or 30 days if all 48 people consume adult portions. This is a comparison measure. The inventory counts the food once, as grain. Never credit separate ration stock or free seed grain. Starting fuel is a short reserve. No cash, logs, finished buildings, beds, standing crops, claims or paid jobs exist yet.
+These are the P2.4 accounts of version 2, kept for reference. The game now uses [version 3](#p22-catalogue-for-implementation). One adult-day is 1,000 milli-rations. At 600 g of grain per ration the group carries 1,440 adult-days of food equivalent, or 30 days if all 48 people consume adult portions. This is a comparison measure. The inventory counts the food once, as grain. Never credit separate ration stock or free seed grain. Starting fuel is a short reserve. No cash, logs, finished buildings, beds, standing crops, claims or paid jobs exist yet.
 
 ## P2.2 catalogue for implementation
 
-This is the complete proposed replacement for version 2 when [subsistence](subsistence.md) lands. Keep the embedded file and its tests at v2 until the loader, records and fixtures change together. The v2 opening accounts above remain the P2.4 baseline. **Opening grain is fixed at 144 kg per household for P2.2.** Other values are playtest defaults. See the [two-year budget](subsistence.md#two-year-budget) for the trade-off between seed and meals.
+This version replaced version 2 with [subsistence](subsistence.md) and is embedded from `data/phase2.json`. The v2 opening accounts above remain the P2.4 baseline. **Opening grain is fixed at 144 kg per household for P2.2.** Other values are playtest defaults. See the [two-year budget](subsistence.md#two-year-budget) for the trade-off between seed and meals.
 
 ```json
 {

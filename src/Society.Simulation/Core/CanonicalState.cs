@@ -7,7 +7,7 @@ public sealed record StateDigests(
 /// <summary>Encodes a world as canonical state v1 for comparison and save verification.</summary>
 public static class CanonicalState
 {
-    /// <summary>Digest of the definitions that this build plays by.</summary>
+    /// <summary>Digest of the definitions that the game and the runner play by.</summary>
     public static string ContentDigest => Catalogue.Current.Digest;
 
     public static byte[] Encode(WorldState world) => EncodeRoot(EncodeSubsystems(world));
@@ -27,6 +27,7 @@ public static class CanonicalState
         return
         [
             ("core", EncodeCore(world)),
+            ("environment", EncodeEnvironment(world.Environment)),
             ("history", EncodeHistory(world)),
             ("settlements", EncodeSettlements(world)),
             ("terrain", EncodeTerrain(world.Terrain)),
@@ -50,7 +51,7 @@ public static class CanonicalState
         var writer = new CanonicalWriter().BeginObject()
             .Key("clock").Number(world.Tick)
             .Key("commandCursor").Number(world.CommandCursor)
-            .Key("contentDigest").Text(ContentDigest)
+            .Key("contentDigest").Text(world.Definitions.Catalogue.Digest)
             .Key("heightCells").Number(world.Terrain.HeightCells)
             .Key("nextIds").BeginObject();
         foreach (var (type, next) in world.NextIds)
@@ -124,9 +125,8 @@ public static class CanonicalState
                 writer.Null();
             }
 
-            WriteFacts(writer.Key("facts").BeginObject(), entry.Facts);
-            writer.EndObject()
-                .Key("id").Number(entry.Id)
+            FactsCodec.Write(writer.Key("facts"), entry.Facts);
+            writer.Key("id").Number(entry.Id)
                 .Key("kind").Text(entry.Kind)
                 .Key("reason");
             (entry.Reason is null ? writer.Null() : writer.Text(entry.Reason))
@@ -138,71 +138,29 @@ public static class CanonicalState
         return writer.EndArray().EndObject().ToArray();
     }
 
-    private static void WriteFacts(CanonicalWriter writer, FoundingFacts? facts)
-    {
-        if (facts is null)
-        {
-            return;
-        }
-
-        writer.Key("eligibleCount").Number(facts.EligibleCount);
-        WriteStock(writer.Key("openingStock"), facts.OpeningStock);
-        writer.Key("rejected").BeginObject();
-        foreach (var (reason, count) in facts.Rejected)
-        {
-            writer.Key(reason).Number(count);
-        }
-
-        writer.EndObject();
-        WriteCandidate(writer.Key("runnerUp"), facts.RunnerUp);
-        WriteCandidate(writer.Key("winner"), facts.Winner);
-    }
-
-    private static void WriteCandidate(CanonicalWriter writer, FoundingCandidate? site)
-    {
-        if (site is null)
-        {
-            writer.Null();
-            return;
-        }
-
-        writer.BeginObject()
-            .Key("column").Number(site.Column)
-            .Key("floodRiskPpm").Number(site.FloodRiskPpm)
-            .Key("foodPpm").Number(site.FoodPpm)
-            .Key("foundingPpm").Number(site.FoundingPpm)
-            .Key("geographyPpm").Number(site.GeographyPpm)
-            .Key("groundPpm").Number(site.GroundPpm)
-            .Key("row").Number(site.Row)
-            .Key("tradePpm").Number(site.TradePpm)
-            .Key("waterPpm").Number(site.WaterPpm)
-            .Key("woodDistanceCm").Number(site.WoodDistanceCm)
-            .Key("woodPpm").Number(site.WoodPpm)
-            .EndObject();
-    }
-
-    private static void WriteStock(CanonicalWriter writer, IEnumerable<KeyValuePair<string, long>> stock)
-    {
-        writer.BeginObject();
-        foreach (var (good, quantity) in stock)
-        {
-            writer.Key(good).Number(quantity);
-        }
-
-        writer.EndObject();
-    }
-
     private static byte[] EncodeSettlements(WorldState world)
     {
         var writer = new CanonicalWriter().BeginObject().Key("households").BeginArray();
         foreach (Household household in world.Households)
         {
-            writer.BeginObject()
-                .Key("id").Number(household.Id)
-                .Key("settlementId").Number(household.SettlementId)
-                .Key("stock");
-            WriteStock(writer, household.Stock);
-            writer.EndObject();
+            writer.BeginObject();
+            RecordCodec.WriteDays(writer, household.Accounts, RecordCodec.WriteTotals);
+            WriteGap(writer.Key("foodGap"), household.FoodGap);
+            WriteGap(writer.Key("fuelGap"), household.FuelGap);
+            writer.Key("id").Number(household.Id)
+                .Key("lossRemainder").Number(household.LossRemainder)
+                .Key("lots").BeginArray();
+            foreach (Lot lot in household.Lots)
+            {
+                writer.BeginObject()
+                    .Key("day").Number(lot.Day).Key("good").Text(lot.Good).Key("grams").Number(lot.Grams)
+                    .EndObject();
+            }
+
+            writer.EndArray();
+            RecordCodec.WriteMonthsAndOlder(writer, household.Accounts, RecordCodec.WriteTotals);
+            RecordCodec.WriteStock(writer.Key("settlementId").Number(household.SettlementId).Key("stock"), household.Stock)
+                .EndObject();
         }
 
         writer.EndArray().Key("people").BeginArray();
@@ -239,6 +197,64 @@ public static class CanonicalState
         return writer.EndArray().EndObject().ToArray();
     }
 
+    private static void WriteGap(CanonicalWriter writer, Gap? gap)
+    {
+        if (gap is null)
+        {
+            writer.Null();
+            return;
+        }
+
+        writer.BeginObject()
+            .Key("firstDay").Number(gap.FirstDay)
+            .Key("missing").Number(gap.Missing)
+            .Key("shortDays").Number(gap.ShortDays)
+            .Key("startEventId").Number(gap.StartEventId)
+            .EndObject();
+    }
+
+    private static byte[] EncodeEnvironment(WorldEnvironment environment)
+    {
+        var writer = new CanonicalWriter().BeginObject();
+        RecordCodec.WriteDays(writer, environment.Renewals, RecordCodec.WriteRenewal);
+        writer.Key("fields").BeginArray();
+        foreach (Field field in environment.Fields)
+        {
+            writer.BeginObject()
+                .Key("cell").Number(field.Cell)
+                .Key("cutM2").Number(field.CutM2)
+                .Key("householdId").Number(field.HouseholdId)
+                .Key("lossRemainder").Number(field.LossRemainder)
+                .Key("ripeGrams").Number(field.RipeGrams)
+                .Key("sownM2").Number(field.SownM2)
+                .Key("springRainPercent");
+            (field.SpringRainPercent is { } rain ? writer.Number(rain) : writer.Null())
+                .Key("storedGrams").Number(field.StoredGrams)
+                .Key("tendedM2").Number(field.TendedM2)
+                .EndObject();
+        }
+
+        writer.EndArray();
+        RecordCodec.WriteMonthsAndOlder(writer, environment.Renewals, RecordCodec.WriteRenewal);
+        writer.Key("sites").BeginArray();
+        foreach (Site site in environment.Sites)
+        {
+            writer.BeginObject()
+                .Key("cell").Number(site.Cell)
+                .Key("fishGrams").Number(site.FishGrams)
+                .Key("forageGrams").Number(site.ForageGrams)
+                .Key("timberGrams").Number(site.TimberGrams)
+                .EndObject();
+        }
+
+        return writer.EndArray()
+            .Key("weather").BeginObject()
+            .Key("rainPercent").Number(environment.Weather.RainPercent)
+            .Key("startTick").Number(environment.Weather.StartTick)
+            .EndObject()
+            .EndObject().ToArray();
+    }
+
     private static byte[] EncodeTransport(Transport transport)
     {
         var writer = new CanonicalWriter().BeginObject()
@@ -247,7 +263,8 @@ public static class CanonicalState
             .Key("walkers").BeginArray();
         foreach (Walker walker in transport.Walkers)
         {
-            writer.BeginObject().Key("cells").BeginArray();
+            writer.BeginObject().Key("activity").Text(walker.Activity);
+            RecordCodec.WriteStock(writer.Key("cargo"), walker.Cargo).Key("cells").BeginArray();
             foreach (int cell in walker.Cells)
             {
                 writer.Number(cell);
@@ -265,9 +282,12 @@ public static class CanonicalState
 
             writer.EndArray()
                 .Key("personId").Number(walker.PersonId)
+                .Key("plannedUnits").Number(walker.PlannedUnits)
+                .Key("plannedWorkSeconds").Number(walker.PlannedWorkSeconds)
                 .Key("stage").Text(walker.Stage)
-                .Key("surveyRemainingSeconds").Number(walker.SurveyRemainingSeconds)
+                .Key("tool").Bool(walker.Tool)
                 .Key("usedSeconds").Number(walker.UsedSeconds)
+                .Key("workRemainingSeconds").Number(walker.WorkRemainingSeconds)
                 .EndObject();
         }
 
@@ -276,6 +296,8 @@ public static class CanonicalState
         {
             writer.BeginObject()
                 .Key("active").Bool(wear.Active)
+                .Key("dawnActive").Bool(wear.DawnActive)
+                .Key("dawnPasses").Number(wear.DawnPasses)
                 .Key("highCell").Number(wear.HighCell)
                 .Key("lowCell").Number(wear.LowCell)
                 .Key("passes").Number(wear.Passes)

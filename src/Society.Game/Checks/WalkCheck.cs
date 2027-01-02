@@ -10,13 +10,12 @@ using Society.Simulation;
 namespace Society.Game;
 
 /// <summary>
-/// Follows the day's walkers in the main scene: a watched walk with its replay, the way back, the first path that forms
-/// by itself, and a save in the middle of an edge. Needs a window. Takes <c>--out DIR</c> and <c>--seed N</c>, 7 by
-/// default, whose documented ticks are checked too. Exits with 1 on a failure.
+/// Follows the day's workers in the main scene and compares the window with the view: a watched walk around a bend with
+/// its replay, the way back, the first path that forms by itself, and a save of somebody loaded in the middle of an
+/// edge. Needs a window. Takes <c>--out DIR</c> and <c>--seed N</c>, 7 by default. Exits with 1 on a failure.
 /// </summary>
 public partial class WalkCheck : Node
 {
-    private const ulong ReferenceSeed = 7;
     private const ulong MaxPathTicks = 24 * 60;
 
     private Main _main = null!;
@@ -25,6 +24,9 @@ public partial class WalkCheck : Node
     private string _slot = null!;
     private ulong _seed;
     private int _failures;
+
+    // Whose trip is followed on the first day.
+    private ulong _walker = 1;
 
     private WorldHost Host => _main.Host;
 
@@ -75,7 +77,7 @@ public partial class WalkCheck : Node
         await CheckWatch(mapSize);
         await CheckReturn();
         await CheckFirstPath();
-        await CheckBothWalkers();
+        await CheckRunning();
         await CheckMidEdge();
     }
 
@@ -109,36 +111,42 @@ public partial class WalkCheck : Node
         await ClickMap(Canvas.FigureCentre(1)!.Value);
     }
 
-    /// <summary>Arms a watch for person 1 at tick 6 and lets the main scene run into it.</summary>
+    /// <summary>Watches somebody with a bend in their way out, and lets the main scene run into it.</summary>
     private async Task CheckWatch(Vector2 mapSize)
     {
-        while (View.Tick < 6)
+        while (View.Tick < 7)
         {
             await Click("%Step");
         }
 
+        PersonView[] sent = [.. Walkers()];
+        Expect("people are sent out in the first morning", (WalkOutcomes.Assigned, true), (View.Dispatch.Outcome, sent.Length > 0));
+        // Only a way of less than an hour has its bend in the first one.
+        PersonView trip = sent.FirstOrDefault(p => p.Walk!.OutwardSeconds < 3_600 && HasBend(p.Walk.Route)) ?? sent[0];
+        Expect("somebody's way out has a bend", true, HasBend(trip.Walk!.Route));
+        _walker = trip.Person.Id;
+        Canvas.SelectPerson(_walker);
+        await Frames(2);
+        ExpectPerson("leaving");
         await Click("%Watch");
-        Expect("the watch is armed for the selected person", (ulong?)1, Host.Watching);
+        Expect("the watch is armed for the selected person", (ulong?)_walker, Host.Watching);
         await Click("%Watch");
         Expect("the same button cancels it", null, Host.Watching);
         await Click("%Watch");
         await RunToStop();
-        if (_seed == ReferenceSeed)
-        {
-            Expect("the host paused at the documented tick", 8UL, View.Tick);
-        }
-
-        Expect("the walker is selected at local zoom, and the map kept its size", (1UL, true, mapSize),
+        Expect("the host paused after the first hour on the way", (8UL, _walker), (View.Tick, Host.Stop!.Walk.Id));
+        Expect("the walker is selected at local zoom, and the map kept its size", (_walker, true, mapSize),
             (Canvas.SelectedPerson, Canvas.Camera!.IsLocal, Canvas.Size));
-        Vector2 committed = Canvas.FigureCentre(1)!.Value;
-        await Capture("03-arrived");
+        ExpectPerson("after the first hour");
+        Vector2 committed = Canvas.FigureCentre(_walker)!.Value;
+        await Capture("03-first-hour");
 
         // The first bend of the recorded walk, or its middle if it is straight.
-        WalkReplay replay = await ReplayTo(Corner(Host.Stop!.Walk));
+        WalkReplay replay = await ReplayTo(Corner(Host.Stop.Walk));
         WalkSample middle = replay.Position;
         GD.Print($"replay second={replay.Second:0.0} position={middle.XCm:0},{middle.YCm:0}");
         Expect("the replay shows the walker away from the committed position", true,
-            Canvas.FigureCentre(1)!.Value.DistanceTo(committed) > 8);
+            Canvas.FigureCentre(_walker)!.Value.DistanceTo(committed) > 8);
         Expect("the replay is labelled", (true, true), (_map.GetNode<Control>("%ReplayBanner").IsVisibleInTree(),
             Text("%ReplayText").EndsWith($"hour ending at tick {View.Tick}")));
         await Capture("04-replay-at-the-bend");
@@ -147,43 +155,54 @@ public partial class WalkCheck : Node
 
     private async Task CheckReturn()
     {
-        // The camp lists both walkers, and its list leads back to them.
+        // The camp lists its households, and theirs lead back to the walker.
         CampRow camp = View.CampsIn(Everywhere).Single();
+        View.TryPerson(_walker, out PersonView? person);
+        ulong household = person!.Person.HouseholdId;
+        Canvas.ShowWalk([], new PointCm(camp.XCm, camp.YCm));
+        await Frames(2);
         await ClickMap(ScreenOf(camp));
-        var list = _map.GetNode<Control>("%Walkers");
-        Expect("the camp says who was sent", (camp.Id, 2, true), (Canvas.SelectedCamp, list.GetChildCount(), Panel.Contains("sent today")));
-        await Capture("05-camp-with-walkers");
-        await ClickWindow(list.GetChild<Control>(0).GetGlobalRect().GetCenter());
-        Expect("the list selects the walker", (1UL, null), (Canvas.SelectedPerson, Canvas.SelectedCamp));
+        int away = Walkers().Count(p => p.Stage != WalkStages.Done);
+        Expect("the camp says how many are out", (camp.Id, true),
+            (Canvas.SelectedCamp, Text("%Hint").StartsWith($"{away} ")));
+        await Capture("05-camp-with-people-out");
+        await ClickLink($"Household {household}:");
+        Expect("the list selects the household", (household, null), (Canvas.SelectedHousehold, Canvas.SelectedCamp));
+        await ClickLink($"Person {_walker}:");
+        Expect("its list selects the walker", (_walker, null), (Canvas.SelectedPerson, Canvas.SelectedHousehold));
 
-        ulong tick = View.Tick;
-        await Click("%Watch");
-        await RunToStop();
-        if (_seed == ReferenceSeed)
+        // Long ways take more than one hour before the work starts.
+        do
         {
-            Expect("the way back is in the next hour", tick + 1, View.Tick);
+            await Click("%Watch");
+            await RunToStop();
+            View.TryPerson(_walker, out person);
         }
+        while (person!.Stage is WalkStages.Outbound or WalkStages.Work);
 
-        Vector2 committed = Canvas.FigureCentre(1)!.Value;
+        ExpectPerson("on the way back");
+        Expect("the work was finished first", person.Walk!.PlannedUnits, person.Walk.DoneUnits);
+        ulong tick = View.Tick;
+        Vector2 committed = Canvas.FigureCentre(_walker)!.Value;
         await ReplayTo(Corner(Host.Stop!.Walk));
         await Capture("06-replay-of-the-return");
         await Click("%Replay");
         Expect("the replay can be stopped", (null, true), (_map.Replay, Host.IsPaused));
-        Expect("the selection is kept after the walker is home", (1UL, true),
-            (Canvas.SelectedPerson, Canvas.FigureCentre(1)!.Value.IsEqualApprox(committed)));
+        Expect("the selection is kept after the replay", (_walker, true),
+            (Canvas.SelectedPerson, Canvas.FigureCentre(_walker)!.Value.IsEqualApprox(committed)));
 
         int reads = Canvas.SceneReads;
         Canvas.PanBy(new Vector2(0.4f, 0.4f));
         Canvas.PanBy(new Vector2(260, -140));
         await Frames(3);
-        Expect("the selection is kept after a pan", (1UL, true),
-            (Canvas.SelectedPerson, Canvas.FigureCentre(1)!.Value.DistanceTo(committed + new Vector2(260.4f, -139.6f)) < 1.5f));
+        Expect("the selection is kept after a pan", (_walker, true),
+            (Canvas.SelectedPerson, Canvas.FigureCentre(_walker)!.Value.DistanceTo(committed + new Vector2(260.4f, -139.6f)) < 1.5f));
         Expect("a pan reads the view once", reads + 1, Canvas.SceneReads);
-        await Capture("07-home-after-a-pan");
+        await Capture("07-after-a-pan");
 
         await ReplayTo(0.3);
         await Click("%Step");
-        Expect("a step stops the replay", (null, tick + 2), (_map.Replay, View.Tick));
+        Expect("a step stops the replay", (null, tick + 1), (_map.Replay, View.Tick));
     }
 
     /// <summary>Ordinary days, one committed hour after another, until traffic alone has made a path.</summary>
@@ -196,12 +215,9 @@ public partial class WalkCheck : Node
 
         WearRow[] paths = [.. View.WearIn(Everywhere).Where(wear => wear.IsPath)];
         Expect("a path formed", true, paths.Length > 0);
-        if (_seed == ReferenceSeed)
-        {
-            Expect("at the documented tick and wear", (106UL, 2, 12), (View.Tick, paths.Length, paths.Max(p => p.Passes)));
-        }
-
-        GD.Print("paths " + string.Join("; ", paths.Select(p => $"{p.From.XCm},{p.From.YCm}-{p.To.XCm},{p.To.YCm} passes={p.Passes}")));
+        // Many can pass in one hour, so the wear may already be above the threshold.
+        Expect("with enough wear for each", true, paths.All(p => p.Passes >= Catalogue.Current.Walking.PathStartsAt));
+        GD.Print($"first path at tick {View.Tick}: " + string.Join("; ", paths.Select(p => $"{p.From.XCm},{p.From.YCm}-{p.To.XCm},{p.To.YCm} passes={p.Passes}")));
         Canvas.ClearSelection();
         PointCm end = paths[0].To;
         foreach ((double scale, string name) in new[]
@@ -220,18 +236,22 @@ public partial class WalkCheck : Node
         await Capture("12-worn-cell");
     }
 
-    /// <summary>The next morning's two walkers in motion at once. Real time is slowed, the world is not touched.</summary>
-    private async Task CheckBothWalkers()
+    /// <summary>Everybody leaves at once the next morning. Real time is slowed, the world is not touched.</summary>
+    private async Task CheckRunning()
     {
-        while (View.Tick < 24 || View.Dispatch.WalkerIds.Length < 2 || !View.TryPerson(2, out PersonView? second)
-            || second.Walk!.DepartTick != View.Tick)
+        do
         {
             Host.TryStep();
         }
+        while (View.Dispatch.Tick != View.Tick || View.Dispatch.WalkerIds.Length < 2);
 
         Canvas.ClearSelection();
+        CampRow camp = View.CampsIn(Everywhere).Single();
+        Canvas.Camera!.LookAt(camp.Column + 0.5, camp.Row + 0.5, 60);
+        Canvas.PanBy(Vector2.Zero);
         ulong departed = View.Tick;
-        await Capture("13-second-departure");
+        int sent = View.Dispatch.WalkerIds.Length;
+        await Capture("13-departure");
         Engine.TimeScale = 0.05;
         await Click("%Pause");
         while (View.Tick == departed)
@@ -239,31 +259,44 @@ public partial class WalkCheck : Node
             await Frames(1);
         }
 
-        IReadOnlyList<WalkRow> walks = View.WalksThrough(Everywhere, 0, 10).Rows;
-        Expect("both walk in the same hour", "1,2", string.Join(',', walks.Select(walk => walk.Id)));
-        int out2 = WalkTrack.MovingPart(walks[1].Waypoints)!.Value.To;
-        await Until(() => Second() > out2 * 0.3);
-        Expect("the second is on the way while the first is still in the wood", (true, true),
-            (Canvas.FigureCentre(1) is not null, Canvas.FigureCentre(2) is not null && Canvas.FigureCentre(1) != Canvas.FigureCentre(2)));
-        await Capture("14-running-both-walkers");
-        GD.Print($"running fraction second={Second():0}");
-        int back1 = WalkTrack.MovingPart(walks[0].Waypoints)!.Value.From;
-        await Until(() => Second() > back1 + out2 * 0.3);
-        await Capture("15-running-first-returns");
-        GD.Print($"running fraction second={Second():0}");
+        IReadOnlyList<WalkRow> walks = View.WalksThrough(Everywhere, 0, IWorldView.MaxPageSize).Rows;
+        Expect("everybody who was sent walks in the same hour", sent, walks.Count);
+        int nearest = walks.Min(walk => WalkTrack.MovingPart(walk.Waypoints)!.Value.To);
+        int farthest = walks.Max(walk => WalkTrack.MovingPart(walk.Waypoints)!.Value.To);
+        await ShowAt(nearest * 0.5, "14-running-together");
+        await ShowAt(Math.Min(farthest * 0.7, 3_000), "15-running-later");
         await Click("%Pause");
         Engine.TimeScale = 1;
         Expect("still the same hour, now paused", (departed + 1, true), (View.Tick, Host.IsPaused));
 
-        double Second() => _map.ShownFraction.GetValueOrDefault() * WalkTrack.SecondsPerTick;
-
-        async Task Until(Func<bool> done)
+        async Task ShowAt(double second, string name)
         {
-            while (!done() && View.Tick == departed + 1)
+            while (Second() < second && View.Tick == departed + 1)
             {
                 await Frames(1);
             }
+
+            // Nodes process after this runs, so the figures and the fraction are both of the last frame.
+            int moving = 0;
+            double shown = Second();
+            foreach (WalkRow walk in walks)
+            {
+                WalkSample at = WalkTrack.At(walk.Waypoints, shown);
+                (double x, double y) = Canvas.Camera!.CellToScreen(at.XCm / WorldScale.CmPerCell, at.YCm / WorldScale.CmPerCell);
+                if (at.IsMoving && new Rect2(Vector2.Zero, Canvas.Size).Grow(-40).HasPoint(new Vector2((float)x, (float)y)))
+                {
+                    moving++;
+                    Vector2 figure = Canvas.FigureCentre(walk.Id)!.Value;
+                    Expect($"person {walk.Id} is drawn where the view has them at second {shown:0}", true,
+                        Math.Abs(figure.X - x) < 1 && figure.Y < y && y - figure.Y < 30);
+                }
+            }
+
+            Expect("somebody in view is moving", true, moving > 0);
+            await Capture(name);
         }
+
+        double Second() => _map.ShownFraction.GetValueOrDefault() * WalkTrack.SecondsPerTick;
     }
 
     /// <summary>A camp far from its only wood has walkers between two centres at the end of an hour.</summary>
@@ -285,15 +318,19 @@ public partial class WalkCheck : Node
         Expect("the watch ends with a reason", (null, "The watch ended. Person 3 was not sent out today."),
             (Host.Watching, Text("%NoticeText")));
         PersonView? person = null;
-        while (View.Tick < 24 && !(View.TryPerson(1, out person) && person.Activity is WalkStages.Outbound or WalkStages.Return
-            && (person!.Person.XCm % 10_000, person.Person.YCm % 10_000) != (5_000, 5_000)))
+        while (person is null && View.Tick < 24 * 5)
         {
             Host.TryStep();
+            person = Walkers().FirstOrDefault(p => p.Walk!.Cargo != Stock.Empty && p.Stage == WalkStages.Return
+                && (p.Person.XCm % 10_000, p.Person.YCm % 10_000) != (5_000, 5_000));
         }
 
-        Expect("person 1 is between two centres", true, View.Tick < 24);
-        Canvas.SelectPerson(1);
-        Canvas.ShowWalk(person!.Walk!.Route, new PointCm(person.Person.XCm, person.Person.YCm));
+        Expect("somebody loaded is between two centres", true, person is not null);
+        _walker = person!.Person.Id;
+        Canvas.SelectPerson(_walker);
+        Canvas.ShowWalk(person.Walk!.Route, new PointCm(person.Person.XCm, person.Person.YCm));
+        await Frames(2);
+        ExpectPerson("loaded, before saving");
         await Capture("16-mid-edge-before-saving");
         await Click("%Save");
         ulong tick = View.Tick;
@@ -304,14 +341,16 @@ public partial class WalkCheck : Node
             (View.Tick, Host.Digest().Root, Host.IsPaused, Canvas.Camera!.IsLocal, Canvas.SelectedPerson));
         Expect("no walk or watch is invented", (0, null, null),
             (View.WalksThrough(Everywhere, 0, 10).Rows.Count, Host.Stop, _map.Replay));
-        View.TryPerson(1, out PersonView? loaded);
-        Canvas.SelectPerson(1);
+        View.TryPerson(_walker, out PersonView? loaded);
+        Canvas.SelectPerson(_walker);
         Canvas.ShowWalk(loaded!.Walk!.Route, new PointCm(loaded.Person.XCm, loaded.Person.YCm));
         await Frames(2);
-        Vector2 at = Canvas.FigureCentre(1)!.Value;
+        ExpectPerson("loaded again");
+        Expect("the cargo is the saved one", person.Walk.Cargo, loaded.Walk.Cargo);
+        Vector2 at = Canvas.FigureCentre(_walker)!.Value;
         await Capture("17-mid-edge-loaded");
         Expect("the loaded walker stands at the saved position", (person.Person.XCm, person.Person.YCm, at),
-            (loaded.Person.XCm, loaded.Person.YCm, Canvas.FigureCentre(1)!.Value));
+            (loaded.Person.XCm, loaded.Person.YCm, Canvas.FigureCentre(_walker)!.Value));
 
         // The resumed trip starts from there.
         await Click("%Watch");
@@ -378,15 +417,51 @@ public partial class WalkCheck : Node
 
         await Frames(2);
         Expect("the replay ends at the committed position, still paused", (tick, true, true),
-            (View.Tick, Host.IsPaused, Canvas.FigureCentre(1)!.Value.IsEqualApprox(committed)));
+            (View.Tick, Host.IsPaused, Canvas.FigureCentre(_walker)!.Value.IsEqualApprox(committed)));
     }
 
     /// <summary>The part of the movement at which the first bend is reached, or a half without one.</summary>
     private static double Corner(WalkRow walk)
     {
         (int from, int to) = WalkTrack.MovingPart(walk.Waypoints)!.Value;
-        int bend = walk.Waypoints.FirstOrDefault(w => w.Second > from && w.Second < to).Second;
-        return bend == 0 ? 0.5 : (double)(bend - from) / (to - from);
+        TimedWaypoint? bend = null;
+        for (int i = 1; i < walk.Waypoints.Length - 1; i++)
+        {
+            if (Turns(Point(i - 1), Point(i), Point(i + 1)))
+            {
+                bend = walk.Waypoints[i];
+                break;
+            }
+        }
+
+        return bend is { } at ? (double)(at.Second - from) / (to - from) : 0.5;
+
+        PointCm Point(int index) => new(walk.Waypoints[index].XCm, walk.Waypoints[index].YCm);
+    }
+
+    private static bool HasBend(IReadOnlyList<PointCm> route) =>
+        Enumerable.Range(1, Math.Max(0, route.Count - 2)).Any(i => Turns(route[i - 1], route[i], route[i + 1]));
+
+    /// <summary>Whether somebody who walks through three points changes direction at the middle one.</summary>
+    private static bool Turns(PointCm a, PointCm b, PointCm c) =>
+        a != b && b != c && (b.XCm - a.XCm) * (c.YCm - b.YCm) != (b.YCm - a.YCm) * (c.XCm - b.XCm);
+
+    private IEnumerable<PersonView> Walkers()
+    {
+        foreach (ulong id in View.Dispatch.WalkerIds)
+        {
+            if (View.TryPerson(id, out PersonView? person))
+            {
+                yield return person;
+            }
+        }
+    }
+
+    /// <summary>Every row of the followed person, worked out from the view without the readout classes.</summary>
+    private void ExpectPerson(string when)
+    {
+        View.TryPerson(_walker, out PersonView? person);
+        Expect($"every row of person {_walker}, {when}", ExpectedRows.Person(View, person!), Rows("%Names", "%Values"));
     }
 
     /// <summary>Level ground by a lake in the west, rough hills, and one wood two kilometres away in the south-east.</summary>
@@ -456,14 +531,33 @@ public partial class WalkCheck : Node
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         Image image = GetViewport().GetTexture().GetImage();
         Expect($"save {name}.png", Error.Ok, image.SavePng(Path.Combine(_output, $"{name}.png")));
-        string people = string.Join(' ', new ulong[] { 1, 2 }.Select(id => View.TryPerson(id, out PersonView? person)
-            ? $"person={id} activity={person.Activity} position={person.Person.XCm},{person.Person.YCm} used={person.Walk?.UsedSeconds ?? 0}"
-            : $"person={id} absent"));
+        string people = View.TryPerson(_walker, out PersonView? person)
+            ? $"person={_walker} stage={person.Stage} activity={person.Walk?.Activity} position={person.Person.XCm},{person.Person.YCm} "
+                + $"used={person.Walk?.UsedSeconds ?? 0} cargo={person.Walk?.Cargo}"
+            : $"person={_walker} absent";
         GD.Print($"{name}: tick={View.Tick} pixelsPerCell={Canvas.Camera!.PixelsPerCell:0.##} {people} root={Host.Digest().Root}");
         GD.Print($"      panel: {Panel.Replace("\n", " | ")}");
     }
 
-    private Task Click(string button) => ClickWindow(_map.GetNode<Control>(button).GetGlobalRect().GetCenter());
+    private Task Click(string button) => Click(_map.GetNode<Control>(button));
+
+    private Task ClickLink(string start) =>
+        Click(_map.GetNode<Control>("%Links").GetChildren().Cast<Button>().First(button => button.Text.StartsWith(start)));
+
+    /// <summary>Scrolls the side panel to the control first, if it is in there.</summary>
+    private async Task Click(Control control)
+    {
+        for (Node? parent = control.GetParent(); parent is not null; parent = parent.GetParent())
+        {
+            if (parent is ScrollContainer scroll)
+            {
+                scroll.EnsureControlVisible(control);
+                await Frames(2);
+            }
+        }
+
+        await ClickWindow(control.GetGlobalRect().GetCenter());
+    }
 
     private Task ClickMap(Vector2 position) => ClickWindow(Canvas.GlobalPosition + position);
 

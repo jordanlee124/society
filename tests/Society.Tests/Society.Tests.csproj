@@ -18,14 +18,24 @@
     <ProjectReference Include="../../src/Society.Headless/Society.Headless.csproj" />
     <ProjectReference Include="../Society.ReplayProbe/Society.ReplayProbe.csproj" />
   </ItemGroup>
+  <!-- Fixtures that the replay probe runs in fresh processes and the tests run here. -->
+  <ItemGroup>
+    <Compile Include="../Society.ReplayProbe/StarterCatalogue.cs" LinkBase="Probe" />
+    <Compile Include="../Society.ReplayProbe/WorkedCamp.cs" LinkBase="Probe" />
+  </ItemGroup>
   <!-- The parts of the game that have no Godot types, compiled here because tests cannot load the engine. -->
   <ItemGroup>
     <Compile Include="../../src/Society.Game/Camera/MapCamera.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Interface/Amount.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/CellReadout.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Interface/EventReadout.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Interface/FieldReadout.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/FoundingReadout.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Interface/HouseholdReadout.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/Picking.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/SpeedMeter.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Interface/WalkReadout.cs" LinkBase="Game" />
+    <Compile Include="../../src/Society.Game/Rendering/FieldPicture.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Rendering/IntervalClock.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Rendering/LocalScene.cs" LinkBase="Game" />
     <Compile Include="../../src/Society.Game/Rendering/RiverStyle.cs" LinkBase="Game" />

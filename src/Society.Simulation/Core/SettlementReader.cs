@@ -7,7 +7,7 @@ namespace Society.Simulation;
 internal static class SettlementReader
 {
     public static (ImmutableArray<Settlement> Settlements, ImmutableArray<Household> Households, ImmutableArray<Person> People)
-        ReadRecords(ref CanonicalReader reader, int width, int height)
+        ReadRecords(ref CanonicalReader reader, int width, int height, ulong clock, Catalogue catalogue)
     {
         var households = ImmutableArray.CreateBuilder<Household>();
         var people = ImmutableArray.CreateBuilder<Person>();
@@ -20,12 +20,7 @@ internal static class SettlementReader
         reader.BeginArray();
         while (reader.NextItem(JsonTokenType.StartObject))
         {
-            reader.Key("id");
-            ulong id = reader.Unsigned();
-            reader.Key("settlementId");
-            ulong settlementId = reader.Unsigned();
-            reader.Key("stock");
-            households.Add(new Household(id, settlementId, ReadStock(ref reader)));
+            households.Add(AccountReader.ReadHousehold(ref reader, clock, catalogue));
             reader.EndObject();
         }
 
@@ -61,39 +56,6 @@ internal static class SettlementReader
         return (settlements.ToImmutable(), households.ToImmutable(), people.ToImmutable());
     }
 
-    /// <summary>The evidence of a founding event, or null for the empty object of any other.</summary>
-    public static FoundingFacts? ReadFacts(ref CanonicalReader reader)
-    {
-        reader.BeginObject();
-        if (!reader.NextKey(out string first))
-        {
-            return null;
-        }
-
-        Require(first == "eligibleCount", "expected eligibleCount");
-        int eligible = reader.Int32();
-        reader.Key("openingStock");
-        ImmutableSortedDictionary<string, long> opening = ReadStock(ref reader);
-        reader.Key("rejected");
-        reader.BeginObject();
-        var rejected = ImmutableSortedDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
-        foreach (string reason in SiteRejections.InOrder.Order(StringComparer.Ordinal))
-        {
-            reader.Key(reason);
-            int count = reader.Int32();
-            Require(count >= 0, "a count cannot be negative");
-            rejected.Add(reason, count);
-        }
-
-        reader.EndObject();
-        reader.Key("runnerUp");
-        FoundingCandidate? runnerUp = ReadCandidate(ref reader);
-        reader.Key("winner");
-        FoundingCandidate? winner = ReadCandidate(ref reader);
-        reader.EndObject();
-        return new FoundingFacts(eligible, opening, rejected.ToImmutable(), runnerUp, winner);
-    }
-
     /// <summary>
     /// Requires the records to be those that the founding event explains. Rebuilding them from its evidence checks
     /// every ID and family link at once. Only founding adds or relinks people so far, so this holds at any tick, while
@@ -102,7 +64,8 @@ internal static class SettlementReader
     /// </summary>
     public static void CheckFounding(
         HistoryEvent? founding, ImmutableArray<Settlement> settlements, ImmutableArray<Household> households,
-        ImmutableArray<Person> people, IReadOnlyDictionary<string, ulong> nextIds, ulong seed, int width, int height, ulong clock)
+        ImmutableArray<Person> people, IReadOnlyDictionary<string, ulong> nextIds, ulong seed, int width, int height, ulong clock,
+        Catalogue catalogue)
     {
         if (founding is null)
         {
@@ -110,8 +73,7 @@ internal static class SettlementReader
             return;
         }
 
-        FoundingFacts facts = founding.Facts ?? throw new JsonException("the founding event has no evidence");
-        Catalogue catalogue = Catalogue.Current;
+        FoundingFacts facts = founding.Facts as FoundingFacts ?? throw new JsonException("the founding event has no evidence");
         CheckSurvey(facts, catalogue.Site, seed, width, height);
 
         var issued = new Dictionary<string, ulong>();
@@ -124,7 +86,7 @@ internal static class SettlementReader
             "the founding event does not match its evidence");
         Require(founding.Causes.IsEmpty, "a founding has no earlier cause");
         Require(founding.Actors.SequenceEqual(start.Actors), "the founding event must name every founder");
-        Require(facts.OpeningStock.SequenceEqual(start.Facts!.OpeningStock), "the opening stock does not match the catalogue");
+        Require(facts.OpeningStock == ((FoundingFacts)start.Facts!).OpeningStock, "the opening stock does not match the catalogue");
         Require(settlements.SequenceEqual(expected.Settlements), "the settlement does not match the founding event");
 
         // Nothing else has run at tick 0, so an attempt alone explains every ID.
@@ -138,7 +100,7 @@ internal static class SettlementReader
             Household household = households[i];
             Household founded = expected.Households[i];
             Require((household.Id, household.SettlementId) == (founded.Id, founded.SettlementId)
-                && (clock > 0 || household.Stock.SequenceEqual(founded.Stock)),
+                && (clock > 0 || household.Stock == founded.Stock),
                 $"household {household.Id} does not match the founding roster");
         }
 
@@ -165,9 +127,9 @@ internal static class SettlementReader
     /// Requires a founding just made to agree with the land it was made on, by surveying the saved terrain again. Only
     /// for tick 0: land can change later, and then the evidence stands as history.
     /// </summary>
-    public static void CheckEvidence(FoundingFacts facts, TerrainMap terrain, ulong seed)
+    public static void CheckEvidence(FoundingFacts facts, TerrainMap terrain, ulong seed, SiteRules rules)
     {
-        FoundingSurvey survey = FoundingSurvey.Of(seed, terrain, Catalogue.Current.Site);
+        FoundingSurvey survey = FoundingSurvey.Of(seed, terrain, rules);
         Require(facts.Winner == survey.Winner && facts.RunnerUp == survey.RunnerUp
             && facts.EligibleCount == survey.EligibleCount && facts.Rejected.SequenceEqual(survey.Rejected),
             "the founding evidence does not match the saved terrain");
@@ -237,55 +199,6 @@ internal static class SettlementReader
         long y = reader.Signed();
         Require(WorldScale.TryCellAtCm(width, height, x, y, out _, out _), $"position {x},{y} is outside the map");
         return new Person(id, household, sex, life, age, entered, birthplace, mother, father, partner, health, x, y);
-    }
-
-    private static ImmutableSortedDictionary<string, long> ReadStock(ref CanonicalReader reader)
-    {
-        var stock = ImmutableSortedDictionary.CreateBuilder<string, long>(StringComparer.Ordinal);
-        reader.BeginObject();
-        foreach (string good in Goods.All)
-        {
-            reader.Key(good);
-            long quantity = reader.Signed();
-            Require(quantity >= 0, "a stock cannot be negative");
-            stock.Add(good, quantity);
-        }
-
-        reader.EndObject();
-        return stock.ToImmutable();
-    }
-
-    private static FoundingCandidate? ReadCandidate(ref CanonicalReader reader)
-    {
-        if (!reader.BeginOptional(JsonTokenType.StartObject))
-        {
-            return null;
-        }
-
-        reader.Key("column");
-        int column = reader.Int32();
-        reader.Key("floodRiskPpm");
-        int flood = reader.Int32();
-        reader.Key("foodPpm");
-        int food = reader.Int32();
-        reader.Key("foundingPpm");
-        int founding = reader.Int32();
-        reader.Key("geographyPpm");
-        int geography = reader.Int32();
-        reader.Key("groundPpm");
-        int ground = reader.Int32();
-        reader.Key("row");
-        int row = reader.Int32();
-        reader.Key("tradePpm");
-        int trade = reader.Int32();
-        reader.Key("waterPpm");
-        int water = reader.Int32();
-        reader.Key("woodDistanceCm");
-        long distance = reader.Signed();
-        reader.Key("woodPpm");
-        int wood = reader.Int32();
-        reader.EndObject();
-        return new FoundingCandidate(column, row, founding, geography, water, food, ground, trade, flood, wood, distance);
     }
 
     private static void Require(bool valid, string problem)

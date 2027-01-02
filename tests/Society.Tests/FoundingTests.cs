@@ -12,6 +12,11 @@ public class FoundingTests
     private static readonly FoundingCandidate Middle = new(1, 0, 732_000, 665_000, 950_000, 600_000, 1_000_000, 0, 0, 1_000_000, 10_000);
     private static readonly FoundingCandidate East = new(2, 0, 720_000, 650_000, 900_000, 600_000, 1_000_000, 0, 0, 1_000_000, 0);
 
+    private const string NoGoods = "{\"firewood\":0,\"fish\":0,\"foraged-food\":0,\"grain\":0,\"tools\":0}";
+    private const string NoRenewal = "{\"fishRenewalGrams\":0,\"forageRenewalGrams\":0,\"forageRetiredGrams\":0,\"timberGrowthGrams\":0}";
+    private const string NoTotals = "{\"cutGrams\":0,\"eaten\":" + NoGoods + ",\"extracted\":" + NoGoods + ",\"foodDueMilli\":0,\"foodMissingMilli\":0,"
+        + "\"fuelDueGrams\":0,\"fuelMissingGrams\":0,\"labourSeconds\":0,\"seedGrams\":0,\"spoiled\":" + NoGoods + ",\"travelSeconds\":0,\"uncutLossGrams\":0}";
+
     // Mother, father, older child, younger child.
     private static readonly int[][] AgesYears =
     [
@@ -116,7 +121,7 @@ public class FoundingTests
     public void OneSurvivorHasNoRunnerUp()
     {
         WorldState world = FoundingMaps.Founded(FoundingMaps.OneSurvivor);
-        FoundingFacts facts = world.Events.Single().Facts!;
+        FoundingFacts facts = Facts(world);
         Assert.Equal((1, West, null), (facts.EligibleCount, facts.Winner, facts.RunnerUp));
         Assert.Equal(2, facts.Rejected["ground"]);
         Assert.Equal(48, world.People.Length);
@@ -210,15 +215,18 @@ public class FoundingTests
         Assert.All(world.Households, h =>
         {
             Assert.Equal(1UL, h.SettlementId);
-            Assert.Equal([("firewood", 24_000L), ("grain", 72_000L), ("tools", 1L)], h.Stock.Select(s => (s.Key, s.Value)));
+            Assert.Equal([("firewood", 24_000L), ("fish", 0), ("foraged-food", 0), ("grain", 144_000), ("tools", 1)], h.Stock.Select(s => (s.Key, s.Value)));
             Assert.Equal(4, world.People.Count(p => p.HouseholdId == h.Id));
+            Assert.Equal((0, 0L, null, null), (h.Lots.Length, h.LossRemainder, h.FoodGap, h.FuelGap));
+            Assert.Equal((1, 1UL, Totals.Zero, 0), (h.Accounts.Days.Length, h.Accounts.Days[0].Day, h.Accounts.Lifetime, h.Accounts.Months.Length));
         });
-        (string, long)[] camp = [("firewood", 288_000), ("grain", 864_000), ("tools", 12)];
+        (string, long)[] camp = [("firewood", 288_000), ("fish", 0), ("foraged-food", 0), ("grain", 1_728_000), ("tools", 12)];
         Assert.Equal(camp, WorldState.TotalStock(world.Households).Select(s => (s.Key, s.Value)));
-        Assert.Equal(1_440, WorldState.TotalStock(world.Households)["grain"] / Catalogue.Current.GrainGramsPerRation);
+        // 2,880 rations, which is 72 days of the 40 that the camp needs.
+        Assert.Equal(2_880, WorldState.TotalStock(world.Households).Grain / Catalogue.Current.Nutrition.GrainGramsPerRation);
 
         // The event remembers the same totals once. Only the households hold goods.
-        Assert.Equal(camp, world.Events.Single().Facts!.OpeningStock.Select(s => (s.Key, s.Value)));
+        Assert.Equal(camp, Facts(world).OpeningStock.Select(s => (s.Key, s.Value)));
         Assert.Equal(13, FoundingMaps.Text(world).Split("\"stock\":").Length);
         Assert.Equal([("event", 2UL), ("household", 13UL), ("person", 49UL), ("settlement", 2UL)], world.NextIds.Select(n => (n.Key, n.Value)));
     }
@@ -247,7 +255,7 @@ public class FoundingTests
         string actors = string.Join(",", Enumerable.Range(1, 48).Select(i => $$"""{"id":{{i}},"type":"person"}"""));
         Assert.Contains("\"history\":{\"events\":[{\"actors\":[" + actors + "],"
             + "\"causes\":[],\"cell\":[0,0],\"facts\":{\"eligibleCount\":3,"
-            + "\"openingStock\":{\"firewood\":288000,\"grain\":864000,\"tools\":12},"
+            + "\"openingStock\":{\"firewood\":288000,\"fish\":0,\"foraged-food\":0,\"grain\":1728000,\"tools\":12},"
             + "\"rejected\":{\"ground\":0,\"no-water\":0,\"no-wood\":0,\"occupied\":0,\"water\":0},"
             + "\"runnerUp\":{\"column\":1,\"floodRiskPpm\":0,\"foodPpm\":600000,\"foundingPpm\":732000,\"geographyPpm\":665000,"
             + "\"groundPpm\":1000000,\"row\":0,\"tradePpm\":0,\"waterPpm\":950000,\"woodDistanceCm\":10000,\"woodPpm\":1000000},"
@@ -255,14 +263,18 @@ public class FoundingTests
             + "\"groundPpm\":1000000,\"row\":0,\"tradePpm\":0,\"waterPpm\":1000000,\"woodDistanceCm\":20000,\"woodPpm\":1000000}},"
             + "\"id\":1,\"kind\":\"settlement-founded\",\"reason\":\"best-viable-site\","
             + "\"subject\":{\"id\":1,\"type\":\"settlement\"},\"tick\":0}]},\"settlements\":{\"households\":["
-            + "{\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000,\"grain\":72000,\"tools\":1}},", text);
+            + "{\"days\":[{\"day\":1,\"totals\":" + NoTotals + "}],\"foodGap\":null,\"fuelGap\":null,\"id\":1,\"lossRemainder\":0,\"lots\":[],"
+            + "\"months\":[],\"older\":" + NoTotals + ",\"settlementId\":1,"
+            + "\"stock\":{\"firewood\":24000,\"fish\":0,\"foraged-food\":0,\"grain\":144000,\"tools\":1}},", text);
         Assert.Contains("\"people\":[{\"ageAtEntryHours\":246168,\"birthplaceId\":null,\"enteredTick\":0,\"fatherId\":null,"
             + "\"healthPpm\":1000000,\"householdId\":1,\"id\":1,\"life\":\"alive\",\"motherId\":null,\"partnerId\":2,"
             + "\"sex\":\"female\",\"xCm\":5000,\"yCm\":5000},", text);
         Assert.Contains("],\"settlements\":[{\"column\":0,\"foundedTick\":0,\"id\":1,\"row\":0}]},\"terrain\":{", text);
-        // P2.4 raised both to 5 and added transport, which is empty until the first morning.
-        Assert.Contains("\"rulesVersion\":5,", text);
-        Assert.Contains("\"schemaVersion\":5,", text);
+        // P2.2 raised both to 6 and added environment. Nothing in it differs from a full and unclaimed region yet.
+        Assert.Contains("\"environment\":{\"days\":[{\"day\":1,\"totals\":" + NoRenewal + "}],\"fields\":[],\"months\":[],\"older\":" + NoRenewal
+            + ",\"sites\":[],\"weather\":{\"rainPercent\":108,\"startTick\":0}},\"history\":", text);
+        Assert.Contains("\"rulesVersion\":6,", text);
+        Assert.Contains("\"schemaVersion\":6,", text);
         Assert.EndsWith(",\"transport\":{\"dispatchTick\":null,\"outcome\":\"pending\",\"walkers\":[],\"wear\":[]}}", text);
     }
 
@@ -288,7 +300,11 @@ public class FoundingTests
     [Theory]
     [InlineData(FoundingEvents.Founded)]
     [InlineData(FoundingEvents.Failed)]
-    public void SystemsCannotRecordAFounding(string kind)
+    [InlineData(SubsistenceEvents.FirstHarvest)]
+    [InlineData(SubsistenceEvents.CropFailed)]
+    [InlineData(SubsistenceEvents.ShortageStarted)]
+    [InlineData(SubsistenceEvents.ShortageEnded)]
+    public void SystemsCannotRecordAnEventWithoutItsFacts(string kind)
     {
         var world = new WorldState(0, TerrainMap.CreateFlat(1, 1));
         new WorldSimulation(world, [new RecordingSystem(StepPhase.Commit, "test",
@@ -357,7 +373,7 @@ public class FoundingTests
     /// <summary>A failure on the 3 × 2 sea, as the canonical state writes it.</summary>
     internal static string FailureEvent(ulong tick, ulong id = 1) =>
         "{\"actors\":[],\"causes\":[],\"cell\":null,\"facts\":{\"eligibleCount\":0,"
-        + "\"openingStock\":{\"firewood\":0,\"grain\":0,\"tools\":0},"
+        + "\"openingStock\":" + NoGoods + ","
         + "\"rejected\":{\"ground\":0,\"no-water\":0,\"no-wood\":0,\"occupied\":0,\"water\":6},"
         + "\"runnerUp\":null,\"winner\":null},\"id\":" + id + ",\"kind\":\"founding-failed\","
         + "\"reason\":\"no-viable-site\",\"subject\":null,\"tick\":" + tick + "}";
@@ -375,6 +391,8 @@ public class FoundingTests
         return world;
     }
 
+    private static FoundingFacts Facts(WorldState world) => Assert.IsType<FoundingFacts>(world.Events.Single().Facts);
+
     private static FoundingSurvey Survey(TerrainMap map, params int[] occupied) =>
         FoundingSurvey.Of(42, map, FoundingMaps.Rules, occupied.ToImmutableHashSet());
 
@@ -388,9 +406,9 @@ public class FoundingTests
         Assert.Equal((1UL, 0UL, "founding-failed", "no-viable-site"), (entry.Id, entry.Tick, entry.Kind, entry.Reason));
         Assert.True(entry.Subject.IsAbsent);
         Assert.Equal((0, 0, 0, 0), (world.Settlements.Length, world.Households.Length, world.People.Length, entry.Actors.Length));
-        FoundingFacts facts = entry.Facts!;
+        FoundingFacts facts = Facts(world);
         Assert.Equal((0, null, null), (facts.EligibleCount, facts.Winner, facts.RunnerUp));
-        Assert.Equal([("firewood", 0L), ("grain", 0L), ("tools", 0L)], facts.OpeningStock.Select(s => (s.Key, s.Value)));
+        Assert.Equal(Stock.Empty, facts.OpeningStock);
         Assert.Equal([("event", 2UL)], world.NextIds.Select(n => (n.Key, n.Value)));
         return FoundingMaps.Counts(Survey(map));
     }

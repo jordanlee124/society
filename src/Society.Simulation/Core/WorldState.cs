@@ -20,8 +20,8 @@ public sealed record HistoryEvent(ulong Id, ulong Tick, string Kind, EntityRef S
     /// <summary>Where it happened, or null.</summary>
     public (int Column, int Row)? Cell { get; init; }
 
-    /// <summary>Evidence for a founding attempt, or null for every other kind.</summary>
-    public FoundingFacts? Facts { get; init; }
+    /// <summary>The numbers that explain it, in the record its kind calls for. Null for a kind without any.</summary>
+    public EventFacts? Facts { get; init; }
 
     /// <summary>A stable identifier, or null.</summary>
     public string? Reason { get; init; }
@@ -32,9 +32,10 @@ public sealed class WorldState
 {
     /// <summary>
     /// Version 2 added terrain deposits in P1.4. Version 3 added flow to river segments. Version 4 added settlements,
-    /// households, people and the longer history record in P2.1. Version 5 added transport in P2.4.
+    /// households, people and the longer history record in P2.1. Version 5 added transport in P2.4. Version 6 added the
+    /// environment, household accounts and work trips in P2.2.
     /// </summary>
-    public const int SchemaVersion = 5;
+    public const int SchemaVersion = 6;
 
     private readonly SortedDictionary<string, ulong> _nextIds = new(StringComparer.Ordinal);
     private readonly SortedDictionary<(ulong DueTick, ulong Sequence), PendingCommand> _commands = [];
@@ -43,12 +44,15 @@ public sealed class WorldState
     private bool _tickOpen;
 
     /// <param name="settings">How the terrain was generated, or null for a hand-built map.</param>
-    public WorldState(ulong seed, TerrainMap terrain, TerrainSettings? settings = null)
+    /// <param name="definitions">Null for <see cref="Definitions.Standard"/>.</param>
+    public WorldState(ulong seed, TerrainMap terrain, TerrainSettings? settings = null, Definitions? definitions = null)
     {
         ArgumentNullException.ThrowIfNull(terrain);
         Seed = seed;
         Terrain = terrain;
         Settings = settings;
+        Definitions = definitions ?? Definitions.Standard;
+        Environment = WorldEnvironment.Start(Definitions.WeatherAt(seed, 0));
     }
 
     /// <summary>A new world at tick 0 with generated terrain.</summary>
@@ -59,10 +63,11 @@ public sealed class WorldState
     /// A new world at tick 0 in which one arriving group has surveyed the whole map and either made camp at the best
     /// viable site or found none. Both outcomes are valid and record one event.
     /// </summary>
-    public static WorldState CreateFounders(ulong seed, TerrainMap terrain, TerrainSettings? settings)
+    public static WorldState CreateFounders(
+        ulong seed, TerrainMap terrain, TerrainSettings? settings, Definitions? definitions = null)
     {
-        var world = new WorldState(seed, terrain, settings);
-        Catalogue catalogue = Catalogue.Current;
+        var world = new WorldState(seed, terrain, settings, definitions);
+        Catalogue catalogue = world.Definitions.Catalogue;
         FoundingStart start = FoundingStart.From(
             FoundingSurvey.Of(seed, terrain, catalogue.Site), catalogue, type => world.IssueId(type).Id);
         world.Settlements = start.Settlements;
@@ -72,10 +77,9 @@ public sealed class WorldState
         return world;
     }
 
-    /// <summary>Quantity of every good over some households, including zero.</summary>
-    public static ImmutableSortedDictionary<string, long> TotalStock(IReadOnlyCollection<Household> households) =>
-        Goods.All.ToImmutableSortedDictionary(
-            good => good, good => households.Sum(h => h.Stock[good]), StringComparer.Ordinal);
+    /// <summary>Quantity of every good over some households, at the camp.</summary>
+    public static Stock TotalStock(IEnumerable<Household> households) =>
+        households.Aggregate(Stock.Empty, (sum, household) => sum + household.Stock);
 
     /// <summary>
     /// A world exactly as saved. The caller has checked queue order, sequences, counters and event order.
@@ -85,10 +89,12 @@ public sealed class WorldState
         ulong seed, TerrainSettings? settings, TerrainMap terrain, ulong tick, ulong commandCursor,
         IEnumerable<KeyValuePair<string, ulong>> nextIds, IEnumerable<PendingCommand> commands,
         IEnumerable<ScheduledWork> work, IEnumerable<HistoryEvent> events, ImmutableArray<Settlement> settlements,
-        ImmutableArray<Household> households, ImmutableArray<Person> people, Transport transport)
+        ImmutableArray<Household> households, ImmutableArray<Person> people, Transport transport,
+        WorldEnvironment environment, Definitions definitions)
     {
-        var world = new WorldState(seed, terrain, settings)
+        var world = new WorldState(seed, terrain, settings, definitions)
         {
+            Environment = environment,
             Tick = tick,
             CommandCursor = commandCursor,
             Settlements = settlements,
@@ -119,6 +125,8 @@ public sealed class WorldState
 
     public TerrainSettings? Settings { get; }
 
+    public Definitions Definitions { get; }
+
     public ulong Tick { get; private set; }
 
     public TerrainMap Terrain { get; private set; }
@@ -141,6 +149,8 @@ public sealed class WorldState
     /// <summary>People in ID order.</summary>
     public ImmutableArray<Person> People { get; private set; } = [];
 
+    public WorldEnvironment Environment { get; private set; }
+
     /// <summary>Today's trips and the wear of recent ones.</summary>
     public Transport Transport { get; private set; } = Transport.Empty;
 
@@ -149,6 +159,10 @@ public sealed class WorldState
     /// so a loaded world has none.
     /// </summary>
     internal ImmutableArray<WalkRow> Motion { get; private set; } = [];
+
+    /// <summary>The records that food, fuel and work decisions read, as they stand now.</summary>
+    public WorldRecords Records => new(
+        Seed, Definitions.Catalogue, Terrain, Settlements, Households, People, Environment, Transport);
 
     /// <summary>The founding attempt with the current records, or null if this world never had one.</summary>
     public FoundingView? Founding => _events is [{ } first, ..] && FoundingEvents.IsReserved(first.Kind)
@@ -197,13 +211,26 @@ public sealed class WorldState
 
     internal void Record(ulong tick, string kind, EntityRef subject)
     {
-        CanonicalWriter.ValidateIdentifier(kind);
-        if (FoundingEvents.IsReserved(kind))
+        if (SubsistenceEvents.IsReserved(kind))
         {
-            throw new ArgumentException($"'{kind}' is reserved for the start of a world.", nameof(kind));
+            throw new ArgumentException($"'{kind}' needs its facts.", nameof(kind));
         }
 
-        _events.Add(new HistoryEvent(IssueId(EntityTypes.Event).Id, tick, kind, subject));
+        Record(new HistoryEvent(0, tick, kind, subject));
+    }
+
+    /// <summary>Commits an event under the next ID, which replaces the one given.</summary>
+    internal ulong Record(HistoryEvent entry)
+    {
+        CanonicalWriter.ValidateIdentifier(entry.Kind);
+        if (FoundingEvents.IsReserved(entry.Kind))
+        {
+            throw new ArgumentException($"'{entry.Kind}' is reserved for the start of a world.", nameof(entry));
+        }
+
+        ulong id = IssueId(EntityTypes.Event).Id;
+        _events.Add(entry with { Id = id });
+        return id;
     }
 
     internal List<PendingCommand> TakeDueCommands(ulong tick)
@@ -242,6 +269,18 @@ public sealed class WorldState
 
         (Transport, People, Motion) = (transport, people, motion);
     }
+
+    internal void ReplaceHouseholds(ImmutableArray<Household> households)
+    {
+        if (!households.Select(h => h.Id).SequenceEqual(Households.Select(h => h.Id)))
+        {
+            throw new ArgumentException("Accounting cannot add, remove or reorder households.", nameof(households));
+        }
+
+        Households = households;
+    }
+
+    internal void ReplaceEnvironment(WorldEnvironment environment) => Environment = environment;
 
     /// <summary>Marks the state as incomplete until <see cref="CommitTick"/>.</summary>
     internal void BeginTick()

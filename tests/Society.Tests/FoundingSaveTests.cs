@@ -30,14 +30,15 @@ public class FoundingSaveTests
         WorldState loaded = SaveFiles.RoundTrip(control);
 
         Assert.Equal(FoundingMaps.Text(control), FoundingMaps.Text(loaded));
-        Assert.Equal(["core", "history", "settlements", "terrain", "transport"], CanonicalState.Digest(loaded).Subsystems.Select(s => s.Key));
+        Assert.Equal(["core", "environment", "history", "settlements", "terrain", "transport"], CanonicalState.Digest(loaded).Subsystems.Select(s => s.Key));
         Assert.Equal(control.People, loaded.People);
         Assert.NotNull(loaded.Founding);
 
         WorldSimulation.CreateStandard(control).Run(168 - savedTick);
         WorldSimulation.CreateStandard(loaded).Run(168 - savedTick);
         Assert.Equal(FoundingMaps.Text(control), FoundingMaps.Text(loaded));
-        Assert.Equal(0UL, Assert.Single(loaded.Events).Tick);
+        // Shortages may have begun since. The founding is still the only event at the start.
+        Assert.Single(loaded.Events, e => e.Tick == 0);
     }
 
     [Fact]
@@ -55,18 +56,19 @@ public class FoundingSaveTests
     [Fact]
     public void LaterStockPositionAndHealthAreKeptBesideTheOpeningFacts()
     {
-        // Since P2.4 a saved position must follow from the walk, so person 1 moves by surveying the forest at tick 8.
-        WorldState loaded = SaveFiles.Load(Edited(FoundingMaps.Text(FoundingMaps.Founded(FoundingMaps.SmallRiver, ticks: 8)),
-            "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000,\"grain\":72000,\"tools\":1}",
-            "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":0,\"grain\":71999,\"tools\":2}",
-            "\"healthPpm\":1000000,\"householdId\":1,\"id\":4", "\"healthPpm\":0,\"householdId\":1,\"id\":4"));
+        // The second morning. One day of food and fuel is gone, and person 1 is cutting wood two cells away.
+        WorldSimulation simulation = WalkMaps.Simulation(FoundingMaps.SmallRiver, WalkMaps.Script(day =>
+            day == 2 ? [new WorkOrder(1, Activities.Wood, 2, 20_000)] : []));
+        simulation.Run(32);
+        WorldState loaded = SaveFiles.Load(SavedText.Edited(simulation.World, ("settlements.people[3].healthPpm", "0")));
 
-        Assert.Equal([0L, 71_999, 2], loaded.Households[0].Stock.Values);
+        // 3,200 milli-rations at 600 g and four people at 3,000 g.
+        Assert.Equal(new Stock(12_000, 0, 0, 144_000 - 1_920, 1), loaded.Households[0].Stock);
         Assert.Equal((25_000L, 5_000L), (loaded.People[0].XCm, loaded.People[0].YCm));
         Assert.Equal((5_000L, 5_000L), (loaded.People[2].XCm, loaded.People[2].YCm));
         Assert.Equal(0, loaded.People[3].HealthPpm);
-        Assert.Equal([288_000L, 864_000, 12], loaded.Founding!.Event.Facts!.OpeningStock.Values);
-        Assert.Equal([264_000L, 863_999, 13], WorldState.TotalStock(loaded.Households).Values);
+        Assert.Equal(new Stock(288_000, 0, 0, 1_728_000, 12), ((FoundingFacts)loaded.Founding!.Event.Facts!).OpeningStock);
+        Assert.Equal(new Stock(144_000, 0, 0, 1_704_000, 12), WorldState.TotalStock(loaded.Households));
     }
 
     [Fact]
@@ -170,14 +172,6 @@ public class FoundingSaveTests
     [InlineData("noted", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":-1")]
     [InlineData("noted", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000,\"yCm\":5000", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000,\"yCm\":10000")]
     [InlineData("river", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5000", "\"motherId\":1,\"partnerId\":null,\"sex\":\"female\",\"xCm\":5001")]
-    // Stock of one household.
-    [InlineData("noted", "\"id\":1,\"settlementId\":1", "\"id\":1,\"settlementId\":2")]
-    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":-1")]
-    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000,", "\"id\":1,\"settlementId\":1,\"stock\":{")]
-    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\"", "\"id\":1,\"settlementId\":1,\"stock\":{\"coal\":0,\"firewood\"")]
-    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\"", "\"id\":1,\"settlementId\":1,\"stock\":{\"coal\"")]
-    [InlineData("river", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":23999")]
-    [InlineData("noted", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000", "\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":9223372036854775807")]
     // Values that only fail later, when a total or an age is worked out.
     [InlineData("noted", "\"clock\":5", "\"clock\":18446744073709551615")]
     [InlineData("aged-sea", "\"occupied\":0", "\"occupied\":1", "\"water\":6", "\"water\":5")]
@@ -192,6 +186,21 @@ public class FoundingSaveTests
     [InlineData("plain", NoRecords, OneSettlement, "\"nextIds\":{\"event\":2}", "\"nextIds\":{\"event\":2,\"settlement\":2}")]
     [InlineData("plain", "\"households\":[],", "")]
     public void OneBrokenRuleIsRefused(string world, params string[] edits) => Refused(Edited(world, edits));
+
+    [Theory]
+    [InlineData("settlementId", "2")]
+    [InlineData("id", "2")]
+    [InlineData("stock.firewood", "-24001")]
+    [InlineData("stock.grain", "-1")] // Nobody has eaten yet, and a gram is gone.
+    [InlineData("stock.grain", "+1")]
+    [InlineData("stock.firewood", "9223372036854775807")]
+    [InlineData("stock.firewood", null)]
+    [InlineData("stock", "{\"coal\":0,\"firewood\":24000,\"fish\":0,\"foraged-food\":0,\"grain\":144000,\"tools\":1}")]
+    [InlineData("stock", "{\"coal\":24000,\"fish\":0,\"foraged-food\":0,\"grain\":144000,\"tools\":1}")]
+    [InlineData("lots", null)]
+    [InlineData("foodGap", null)]
+    public void OneBrokenHouseholdIsRefused(string path, string? value) =>
+        SavedText.Refused(SavedText.Edited(World("river"), ("settlements.households[0]." + path, value)));
 
     // Every row leaves the event, records and checksum consistent with each other, so only the land can contradict them.
     // The same edit is accepted at tick 5, because land and its evidence may part once time has passed.
@@ -251,13 +260,13 @@ public class FoundingSaveTests
         string third = PersonRow(text, 3);
         string fourth = PersonRow(text, 4);
         string last = PersonRow(text, 48);
-        const string First = "{\"id\":1,\"settlementId\":1,\"stock\":{\"firewood\":24000,\"grain\":72000,\"tools\":1}}";
-        string second = First.Replace("\"id\":1", "\"id\":2");
+        string first = SavedText.Part(World("noted"), "settlements.households[0]");
+        string second = SavedText.Part(World("noted"), "settlements.households[1]");
 
         Refused(Edited("noted", third + "," + fourth, fourth + "," + third));
         Refused(Edited("noted", third + "," + fourth, third + "," + third));
-        Refused(Edited("noted", First + "," + second, second + "," + First));
-        Refused(Edited("noted", First + "," + second, First + "," + First));
+        Refused(Edited("noted", first + "," + second, second + "," + first));
+        Refused(Edited("noted", first + "," + second, first + "," + first));
         // Someone the event names is gone, then someone it does not name appears.
         Refused(Edited("noted", "," + last, ""));
         Refused(Edited("noted", last, last + "," + last.Replace("\"id\":48", "\"id\":49"), "\"person\":49", "\"person\":50"));

@@ -112,14 +112,14 @@ public partial class FoundingCheck : Node
         foreach (string line in new[]
         {
             "The founders made camp in year 1, month 1, day 1.", "Camp cell: 198, 479", "People: 48", "Households: 12",
-            "Grain: 864 kg", "Firewood: 288 kg", "Tools: 12", "Why this site", "Overall score: 84.2192%",
+            "Grain: 1728 kg", "Firewood: 288 kg", "Tools: 12", "Why this site", "Overall score: 84.2192%",
             "Distance to wood: 200 m",
         })
         {
             Expect($"the section says \"{line}\"", true, lines.Contains(line));
         }
 
-        FoundingCandidate second = founding.Event.Facts!.RunnerUp!;
+        FoundingCandidate second = ((FoundingFacts)founding.Event.Facts!).RunnerUp!;
         Expect("the runner-up is named", true, lines.Contains($"Runner-up cell: {second.Column}, {second.Row}"));
         Expect("the section leaves the map its size", mapSize, _map.Canvas.Size);
         await Capture("founded");

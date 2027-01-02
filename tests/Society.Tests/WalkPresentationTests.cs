@@ -193,11 +193,14 @@ public class WalkPresentationTests
     [Fact]
     public void InspectorsExplainTheTripAndTheDay()
     {
+        // The wording belongs to the client. What has to be there are the people, the places and the times.
         WorldHost host = CampHost();
         CampRow camp = host.Current.CampsIn(All(host.Current))[0];
-        Assert.Equal("Nobody has been sent out yet today. Walkers are chosen at 07:00.", WalkReadout.Describe(host.Current, camp).Sentence);
+        InspectorText early = WalkReadout.Describe(host.Current, camp);
+        Assert.Contains("07:00", early.Sentence);
+        Assert.DoesNotContain(early.Links, l => l.Kind == LinkKind.Person);
         Assert.True(host.Current.TryPerson(3, out PersonView? child));
-        Assert.Equal("At camp, with no trip today.", WalkReadout.Describe(child, 0).Sentence);
+        Assert.Contains("no trip", WalkReadout.Describe(child, 0).Sentence);
 
         while (host.Current.Tick < 8)
         {
@@ -205,32 +208,37 @@ public class WalkPresentationTests
         }
 
         InspectorText sent = WalkReadout.Describe(host.Current, camp);
-        Assert.Equal("2 people were sent today to survey the wood at 2, 0.", sent.Sentence);
-        Assert.Equal([(1UL, "Person 1: surveying the wood"), (2UL, "Person 2: leaving for the wood")], sent.Walkers);
+        Assert.NotEqual(early.Sentence, sent.Sentence);
+        // The camp leads to its households, and a household to its people.
+        Assert.Equal(host.Current.Founding!.Households.Select(h => h.Id), sent.Links.Where(l => l.Kind == LinkKind.Household).Select(l => l.Id));
+        Assert.True(host.Current.TryHousehold(1, out HouseholdView? home));
+        Assert.Equal(home.Members, HouseholdReadout.Describe(host.Current, home).Links.Where(l => l.Kind == LinkKind.Person).Select(l => l.Id));
 
         Assert.True(host.Current.TryPerson(1, out PersonView? person));
         WalkView walk = person.Walk!;
         InspectorText text = WalkReadout.Describe(person, 8);
-        Assert.Equal(("Person 1", "Surveying the wood."), (text.Title, text.Sentence));
-        Assert.Contains(("Leaves", "07:00"), text.Rows);
-        Assert.Contains(("Way out", WalkReadout.Duration(walk.OutwardSeconds)), text.Rows);
-        Assert.Contains(("Used today", "1 h"), text.Rows);
-        Assert.Contains(("Left of trip", WalkReadout.Duration(2 * walk.OutwardSeconds)), text.Rows);
+        Assert.Equal("Person 1", text.Title);
+        string[] values = [.. text.Rows.Select(row => row.Value)];
+        Assert.Contains("07:00", values);
+        Assert.Contains(WalkReadout.Duration(walk.OutwardSeconds), values);
+        Assert.Contains("1 h", values);
+        Assert.Contains(WalkReadout.Duration(walk.LeftSeconds), values);
         Assert.DoesNotContain(WalkReadout.Wear(host.Current, 2, 0), r => r.Value.Contains("path"));
         Assert.Contains(("Worn to 1, 0", "1 pass"), WalkReadout.Wear(host.Current, 2, 0));
     }
 
-    [Theory]
-    [InlineData(WalkOutcomes.NoAdult, "Nobody was sent today. The camp has no adult to send.")]
-    [InlineData(WalkOutcomes.NoReachableWood, "Nobody was sent today. No wood can be reached, surveyed and left again in a working day.")]
-    public void ACampExplainsWhyNobodyWent(string outcome, string expected)
+    [Fact]
+    public void ACampExplainsWhyNobodyWent()
     {
-        var view = new StubView([], []) { Dispatch = new DispatchView(7, outcome, []) };
-
-        InspectorText text = WalkReadout.Describe(view, new CampRow(1, 0, 0, 5_000, 5_000, 4));
-
-        Assert.Equal(expected, text.Sentence);
-        Assert.Empty(text.Walkers);
+        string[] sentences = [.. new[] { WalkOutcomes.NoAdult, WalkOutcomes.NoTask }.Select(outcome =>
+        {
+            var view = new StubView([], []) { Dispatch = new DispatchView(7, outcome, []) };
+            InspectorText text = WalkReadout.Describe(view, new CampRow(1, 0, 0, 5_000, 5_000, 4));
+            Assert.DoesNotContain(text.Links, l => l.Kind == LinkKind.Person);
+            return text.Sentence;
+        })];
+        Assert.All(sentences, Assert.NotEmpty);
+        Assert.NotEqual(sentences[0], sentences[1]);
     }
 
     [Fact]
@@ -284,7 +292,7 @@ public class WalkPresentationTests
 
     private static IWorldView Camp() => CampHost().Current;
 
-    private static WorldHost CampHost() => new(WorldSimulation.CreateStandard(WorldState.CreateFounders(42, FoundingMaps.SmallRiver, null)));
+    private static WorldHost CampHost() => new(WalkMaps.Simulation(FoundingMaps.SmallRiver, WalkMaps.Once((1, 2))));
 
     /// <summary>Fixed rows, and a record of the pages asked for.</summary>
     private sealed class StubView(PersonRow[] people, WalkRow[] walks) : IWorldView
@@ -305,7 +313,11 @@ public class WalkPresentationTests
 
         public DispatchView Dispatch { get; init; } = new(null, WalkOutcomes.Pending, []);
 
-        public bool TryCell(int column, int row, out CellView value) => throw new NotSupportedException();
+        public bool TryCell(int column, int row, out CellView value)
+        {
+            value = default;
+            return false;
+        }
 
         public bool TryCellAtCm(long xCm, long yCm, out int column, out int row) => throw new NotSupportedException();
 
@@ -318,6 +330,26 @@ public class WalkPresentationTests
         public IReadOnlyList<CampRow> CampsIn(BoundsCm bounds) => [];
 
         public IReadOnlyList<WearRow> WearIn(BoundsCm bounds) => [];
+
+        public WeatherView Weather => new(Season.Winter, 0, 100, -80, 25);
+
+        public bool TryHousehold(ulong id, [NotNullWhen(true)] out HouseholdView? household)
+        {
+            household = null;
+            return false;
+        }
+
+        public QueryPage<HouseholdView> HouseholdsOf(ulong settlementId, ulong afterId, int limit) => new([], null, 0, 0);
+
+        public bool TrySite(int column, int row, [NotNullWhen(true)] out SiteStockView? site)
+        {
+            site = null;
+            return false;
+        }
+
+        public IReadOnlyList<FieldView> FieldsIn(BoundsCm bounds) => [];
+
+        public IReadOnlyList<HistoryEvent> RecentEvents(int limit) => [];
 
         private QueryPage<T> Page<T>(T[] all, Func<T, ulong> id, ulong afterId, int limit)
         {

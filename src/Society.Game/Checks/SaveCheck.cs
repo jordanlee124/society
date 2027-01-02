@@ -86,8 +86,8 @@ public partial class SaveCheck : Node
         GD.Print($"loaded tick={loaded.Tick} root={loaded.Root}");
         Expect("equal terrain revisions", 0UL, View.TerrainRevision);
         Expect("another world", true, loaded.Root != defaults.Root);
-        Expect("paused, fitted and nothing selected", (true, Canvas.Camera!.FitPixelsPerCell, null, null, null),
-            (_main.Host.IsPaused, Canvas.Camera.PixelsPerCell, Canvas.Selected, Canvas.SelectedPerson, Canvas.SelectedCamp));
+        Expect("paused, fitted and nothing selected", (true, Canvas.Camera!.FitPixelsPerCell, null, null, null, null),
+            (_main.Host.IsPaused, Canvas.Camera.PixelsPerCell, Canvas.Selected, Canvas.SelectedPerson, Canvas.SelectedCamp, Canvas.SelectedHousehold));
         Expect("the picture changed", false, (await Capture("loaded")).GetData().AsSpan().SequenceEqual(first));
 
         await InspectOutlet();
@@ -108,6 +108,10 @@ public partial class SaveCheck : Node
         Expect("the outlet is selected", (column, row), Canvas.Selected);
         GD.Print($"outlet={column},{row} river={outlet} inspector: "
             + _map.GetNode<Label>("%Values").Text.Replace("\n", " | "));
+        View.TrySite(column, row, out SiteStockView? site);
+        string stock = FormattableString.Invariant($"{site!.Now.FishGrams / 1_000m:0.###} of {site.Full.FishGrams / 1_000m:0.###} kg");
+        Expect("its fish are shown if it has any", site.Full.FishGrams > 0,
+            _map.GetNode<Label>("%Names").Text.Split('\n').Zip(_map.GetNode<Label>("%Values").Text.Split('\n')).Contains(("Fish", stock)));
         await Capture("outlet");
     }
 

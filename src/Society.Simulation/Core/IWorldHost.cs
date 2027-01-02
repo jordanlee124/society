@@ -92,4 +92,21 @@ public interface IWorldView
 
     /// <summary>Worn ground crossing the bounds by lower, then higher cell. Includes wear that is not a path yet.</summary>
     System.Collections.Generic.IReadOnlyList<WearRow> WearIn(BoundsCm bounds);
+
+    WeatherView Weather { get; }
+
+    /// <summary>Returns false and null if there is no such household.</summary>
+    bool TryHousehold(ulong id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out HouseholdView? household);
+
+    /// <summary>Households of a camp.</summary>
+    QueryPage<HouseholdView> HouseholdsOf(ulong settlementId, ulong afterId, int limit);
+
+    /// <summary>Wild stock and field of a cell. Returns false and null outside the map.</summary>
+    bool TrySite(int column, int row, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SiteStockView? site);
+
+    /// <summary>Claimed cells whose centre is inside the bounds, by row, then column.</summary>
+    System.Collections.Generic.IReadOnlyList<FieldView> FieldsIn(BoundsCm bounds);
+
+    /// <summary>The latest events, newest last.</summary>
+    System.Collections.Generic.IReadOnlyList<HistoryEvent> RecentEvents(int limit);
 }

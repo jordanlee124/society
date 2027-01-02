@@ -13,6 +13,8 @@ internal sealed class MovementIndex
     private readonly ImmutableArray<Household> _households;
     private readonly Transport _transport;
     private readonly ImmutableArray<WalkRow> _motion;
+    private readonly WorldRecords _records;
+    private readonly ulong _tick;
     private readonly int _widthCells;
     private readonly int _heightCells;
     private readonly SpatialIndex<Person> _positions;
@@ -21,6 +23,8 @@ internal sealed class MovementIndex
 
     private MovementIndex(WorldState world, MovementIndex? earlier)
     {
+        _records = world.Records;
+        _tick = world.Tick;
         _settlements = world.Settlements;
         _people = world.People;
         _households = world.Households;
@@ -62,7 +66,7 @@ internal sealed class MovementIndex
         QueryPage<Person> page = _positions.Read(Clip(bounds), afterId, limit, p =>
             p.XCm >= bounds.Left && p.XCm < bounds.Right && p.YCm >= bounds.Top && p.YCm < bounds.Bottom);
         return new QueryPage<PersonRow>(
-            [.. page.Rows.Select(p => new PersonRow(p.Id, p.HouseholdId, p.XCm, p.YCm, Activity(p.Id)))],
+            [.. page.Rows.Select(p => new PersonRow(p.Id, p.HouseholdId, p.XCm, p.YCm, Stage(p.Id)))],
             page.Next, page.BucketsVisited, page.CandidatesExamined);
     }
 
@@ -97,7 +101,7 @@ internal sealed class MovementIndex
         int walk = Find(_motion, id, w => w.Id);
         int camp = Find(_settlements, _homes[found.HouseholdId], s => s.Id);
         person = new PersonView(
-            found, _settlements[camp], Activity(id),
+            found, _settlements[camp], Stage(id),
             _transport.WalkerOf(id) is { } walker ? Describe(walker, found) : null, walk < 0 ? [] : _motion[walk].Waypoints);
         return true;
     }
@@ -123,7 +127,7 @@ internal sealed class MovementIndex
         return _wear.Read(inside, 0, int.MaxValue - 1, w => Crosses(w.From, w.To, inside)).Rows;
     }
 
-    private string Activity(ulong id) => _transport.WalkerOf(id)?.Stage ?? WalkStages.AtCamp;
+    private string Stage(ulong id) => _transport.WalkerOf(id)?.Stage ?? WalkStages.AtCamp;
 
     private WalkView Describe(Walker walker, Person person)
     {
@@ -138,7 +142,7 @@ internal sealed class MovementIndex
             {
                 back = walker.EdgeIndex!.Value + 1;
             }
-            else if (walker.Stage != WalkStages.Survey)
+            else if (walker.Stage != WalkStages.Work)
             {
                 remaining.AddRange(route.Skip((walker.EdgeIndex ?? 0) + 1));
             }
@@ -149,13 +153,14 @@ internal sealed class MovementIndex
             }
         }
 
-        WalkingRules rules = Catalogue.Current.Walking;
-        // Survey time remaining counts down only during the survey, so before it nothing has been surveyed.
-        long surveyed = rules.SurveySeconds - walker.SurveyRemainingSeconds;
+        Catalogue catalogue = _records.Catalogue;
+        // Trips end before midnight, so the season of a saved trip is the one in progress.
+        long done = Math.Min(walker.PlannedUnits, WorkRates.UnitsDone(
+            walker.Activity, walker.WorkedSeconds, walker.Tool, SimulationCalendar.SeasonAt(_tick), catalogue));
         return new WalkView(
-            walker.Cells[^1] % _widthCells, walker.Cells[^1] / _widthCells, walker.DepartTick, route, [.. remaining],
-            walker.EdgeSeconds.Sum(s => (long)s), rules.SurveySeconds, walker.UsedSeconds - surveyed, surveyed,
-            walker.UsedSeconds, rules.DailySeconds);
+            walker.Activity, walker.Site % _widthCells, walker.Site / _widthCells, walker.DepartTick, route, [.. remaining],
+            walker.EdgeSeconds.Sum(s => (long)s), walker.PlannedWorkSeconds, walker.UsedSeconds - walker.WorkedSeconds,
+            walker.WorkedSeconds, walker.UsedSeconds, catalogue.Walking.DailySeconds, walker.PlannedUnits, done, walker.Tool, walker.Cargo);
     }
 
     private BoundsCm Clip(BoundsCm bounds) => new(
