@@ -14,7 +14,7 @@ public static class FoundingReadout
     /// <param name="residents">Living residents of every camp, as the view counts them.</param>
     public static FoundingText Describe(FoundingView founding, int residents)
     {
-        FoundingFacts found = founding.Event.Facts
+        FoundingFacts found = founding.Event.Facts as FoundingFacts
             ?? throw new ArgumentException("A founding event carries its evidence.", nameof(founding));
         string people = Number(residents);
         if (found.Winner is not { } site)

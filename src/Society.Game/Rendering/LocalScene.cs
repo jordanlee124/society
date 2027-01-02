@@ -7,6 +7,10 @@ namespace Society.Game;
 /// <param name="CampId">The camp they stand in, or null while they are out.</param>
 public sealed record Figure(double XCm, double YCm, IReadOnlyList<ulong> Ids, ulong? CampId, bool IsMoving);
 
+/// <summary>A forest cell that has lost timber.</summary>
+/// <param name="Lost">Share of its full stock that is gone, above 0 and at most 1.</param>
+public readonly record struct ThinWood(int Column, int Row, double Lost);
+
 /// <summary>
 /// What the map shows of one committed tick in one area. Reads the view again only when the tick or the area changes.
 /// Has no Godot types.
@@ -22,6 +26,10 @@ public sealed class LocalScene
     /// <summary>Established paths only.</summary>
     public IReadOnlyList<WearRow> Paths { get; private set; } = [];
 
+    public IReadOnlyList<FieldView> Fields { get; private set; } = [];
+
+    public IReadOnlyList<ThinWood> ThinWoods { get; private set; } = [];
+
     /// <summary>Whether anyone in the area walked in the last completed hour.</summary>
     public bool HasWalks { get; private set; }
 
@@ -35,10 +43,12 @@ public sealed class LocalScene
         _people.Clear();
         Camps = [];
         Paths = [];
+        Fields = [];
+        ThinWoods = [];
         HasWalks = false;
     }
 
-    /// <param name="isLocal">Whether to read people and paths. Otherwise only camps are read.</param>
+    /// <param name="isLocal">Whether to read people, paths, fields and felled woods. Otherwise only camps are read.</param>
     /// <returns>Whether anything was read.</returns>
     public bool Update(IWorldView view, BoundsCm bounds, bool isLocal)
     {
@@ -58,6 +68,8 @@ public sealed class LocalScene
         }
 
         Paths = [.. view.WearIn(bounds).Where(wear => wear.IsPath)];
+        Fields = view.FieldsIn(bounds);
+        ThinWoods = [.. ReadThinWoods(view, bounds)];
         foreach (PersonRow person in Pages((after, limit) => view.PeopleIn(bounds, after, limit)))
         {
             _people[person.Id] = (person, null);
@@ -110,6 +122,21 @@ public sealed class LocalScene
         }
 
         return figures;
+    }
+
+    private static IEnumerable<ThinWood> ReadThinWoods(IWorldView view, BoundsCm bounds)
+    {
+        for (int row = (int)(bounds.Top / WorldScale.CmPerCell); row * WorldScale.CmPerCell < bounds.Bottom; row++)
+        {
+            for (int column = (int)(bounds.Left / WorldScale.CmPerCell); column * WorldScale.CmPerCell < bounds.Right; column++)
+            {
+                if (view.TryCell(column, row, out CellView cell) && cell.BiomeKey == Biomes.Forest
+                    && view.TrySite(column, row, out SiteStockView? site) && site.Now.TimberGrams < site.Full.TimberGrams)
+                {
+                    yield return new ThinWood(column, row, 1 - (double)site.Now.TimberGrams / site.Full.TimberGrams);
+                }
+            }
+        }
     }
 
     private static IEnumerable<T> Pages<T>(Func<ulong, int, QueryPage<T>> read)
