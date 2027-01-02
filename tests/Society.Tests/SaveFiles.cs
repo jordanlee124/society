@@ -7,18 +7,18 @@ namespace Society.Tests;
 /// <summary>Builds save files whose compression, sizes and digest are right for any payload.</summary>
 internal static class SaveFiles
 {
-    public static WorldState Load(byte[] file)
+    public static WorldState Load(byte[] file, Definitions? definitions = null)
     {
         using var folder = new TemporaryFolder();
         string path = folder.File("world.society");
         File.WriteAllBytes(path, file);
-        return new SaveSlot(path).Read();
+        return new SaveSlot(path, definitions: definitions).Read();
     }
 
     public static WorldState RoundTrip(WorldState world)
     {
         using var folder = new TemporaryFolder();
-        var slot = new SaveSlot(folder.File("world.society"));
+        var slot = new SaveSlot(folder.File("world.society"), definitions: world.Definitions);
         slot.Write(world);
         return slot.Read();
     }

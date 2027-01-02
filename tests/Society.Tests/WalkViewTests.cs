@@ -72,7 +72,7 @@ public class WalkViewTests(ITestOutputHelper output)
     public void WalkerIsSeenWhereTheyOnlyPassedThrough()
     {
         // In one hour the walker goes from cell 2 to cell 52, along y = 5,000.
-        var host = new WorldHost(WalkMaps.Simulation(WalkMaps.Trail(60), WalkMaps.Once(Camp + 60, (1, 7))));
+        var host = new WorldHost(WalkMaps.Simulation(WalkMaps.Trail(60), WalkMaps.Once((1, Camp + 60))));
         Steps(host, 8);
         IWorldView view = host.Current;
         BoundsCm middle = BoundsCm.OfCells(20, 0, 22, 1);
@@ -141,31 +141,32 @@ public class WalkViewTests(ITestOutputHelper output)
             return $"{view.Tick} {view.Dispatch.Tick} {view.Dispatch.Outcome} {string.Join(",", view.Dispatch.WalkerIds)} "
                 + string.Join(";", view.PeopleIn(Everything, 0, 256).Rows) + string.Join(";", view.WearIn(Everything))
                 + string.Join(";", view.WalksThrough(Everything, 0, 256).Rows.Select(w => w.Id + ":" + string.Join(",", w.Waypoints)))
-                + string.Join(";", view.CampsIn(Everything)) + person!.Activity + person.Walk?.UsedSeconds + string.Join(",", person.LastHour);
+                + string.Join(";", view.CampsIn(Everything)) + person!.Stage + person.Walk?.UsedSeconds + string.Join(",", person.LastHour);
         }
     }
 
     [Fact]
     public void PersonShowsTheTripAndItsBudget()
     {
-        var host = new WorldHost(WalkMaps.Simulation(WalkMaps.Trail(50, 100, 5), WalkMaps.Once(Camp + 50, (1, 7), (2, 8))));
+        var host = new WorldHost(WalkMaps.Simulation(WalkMaps.Trail(50, 100, 5), WalkMaps.Once((1, Camp + 50), (2, Camp + 1))));
         Steps(host, 7);
         Assert.Equal((7UL, "assigned"), (host.Current.Dispatch.Tick!.Value, host.Current.Dispatch.Outcome));
         Assert.Equal([1UL, 2], host.Current.Dispatch.WalkerIds);
-        Assert.Equal(("waiting", 0), (Person(2).Activity, Person(2).LastHour.Length));
-        Assert.Equal(("at-camp", null), (Person(3).Activity, Person(3).Walk));
+        Assert.Equal(("outbound", 0), (Person(2).Stage, Person(2).LastHour.Length));
+        Assert.Equal(("at-camp", null), (Person(3).Stage, Person(3).Walk));
         Assert.False(host.Current.TryPerson(49, out PersonView? nobody));
         Assert.Null(nobody);
 
         Steps(host, 1);
         PersonView person = Person(1);
         WalkView walk = person.Walk!;
-        Assert.Equal(("outbound", 518_750L, 5_000L), (person.Activity, person.Person.XCm, person.Person.YCm));
+        Assert.Equal(("outbound", 518_750L, 5_000L), (person.Stage, person.Person.XCm, person.Person.YCm));
         Assert.Equal((Camp, 0), (person.Camp.Column, person.Camp.Row));
         Assert.Equal((52, 0, 7UL), (walk.DestinationColumn, walk.DestinationRow, walk.DepartTick));
-        Assert.Equal((3_720L, 3_600L, 11_040L), (walk.OutwardSeconds, walk.SurveySeconds, walk.TripSeconds));
-        Assert.Equal((3_600L, 0L, 3_600L, 7_440L, 28_800L), (walk.TravelledSeconds, walk.SurveyedSeconds, walk.UsedSeconds, walk.LeftSeconds, walk.DailySeconds));
+        Assert.Equal((3_720L, 3_600L, 11_040L), (walk.OutwardSeconds, walk.WorkSeconds, walk.TripSeconds));
+        Assert.Equal((3_600L, 0L, 3_600L, 7_440L, 28_800L), (walk.TravelledSeconds, walk.WorkedSeconds, walk.UsedSeconds, walk.LeftSeconds, walk.DailySeconds));
         Assert.Equal(51, walk.Route.Length);
+        Assert.Equal((Activities.Forage, 432L, 0L, false, Stock.Empty), (walk.Activity, walk.PlannedUnits, walk.DoneUnits, walk.Tool, walk.Cargo));
         // From here to the destination, then all the way back.
         Assert.Equal([new(518_750, 5_000), new(525_000, 5_000), new(515_000, 5_000)], walk.Remaining.Take(3));
         Assert.Equal((52, new PointCm(25_000, 5_000)), (walk.Remaining.Length, walk.Remaining[^1]));
@@ -173,12 +174,15 @@ public class WalkViewTests(ITestOutputHelper output)
         // Those away still belong to the camp.
         CampRow camp = Assert.Single(host.Current.CampsIn(Everything));
         Assert.Equal((1UL, 25_000L, 5_000L, 48), (camp.Id, camp.XCm, camp.YCm, camp.Residents));
-        Assert.Equal("outbound", host.Current.PeopleIn(BoundsCm.OfCells(51, 0, 52, 1), 0, 1).Rows.Single().Activity);
+        Assert.Equal("outbound", host.Current.PeopleIn(BoundsCm.OfCells(51, 0, 52, 1), 0, 1).Rows.Single().Stage);
 
         Steps(host, 1);
-        Assert.Equal((3_720L, 3_480L, "survey"), (Person(1).Walk!.TravelledSeconds, Person(1).Walk!.SurveyedSeconds, Person(1).Activity));
+        Assert.Equal((3_720L, 3_480L, "work"), (Person(1).Walk!.TravelledSeconds, Person(1).Walk!.WorkedSeconds, Person(1).Stage));
+        // 3,480 of 3,600 s give 417.6 g, and only whole grams are in the basket.
+        Assert.Equal((417L, 417L), (Person(1).Walk!.DoneUnits, Person(1).Walk!.Cargo.ForagedFood));
         Steps(host, 2);
-        Assert.Equal(("done", 0, 0L), (Person(1).Activity, Person(1).Walk!.Remaining.Length, Person(1).Walk!.LeftSeconds));
+        Assert.Equal((432L, Stock.Empty), (Person(1).Walk!.DoneUnits, Person(1).Walk!.Cargo));
+        Assert.Equal(("done", 0, 0L), (Person(1).Stage, Person(1).Walk!.Remaining.Length, Person(1).Walk!.LeftSeconds));
         Steps(host, 1);
         Assert.Empty(Person(1).LastHour);
 
@@ -192,7 +196,7 @@ public class WalkViewTests(ITestOutputHelper output)
     [Fact]
     public void LoadedWorldRemembersPlacesButNotTheLastWalk()
     {
-        WorldSimulation simulation = WalkMaps.Simulation(WalkMaps.Trail(50, 100, 5), WalkMaps.Once(Camp + 50, (1, 7)));
+        WorldSimulation simulation = WalkMaps.Simulation(WalkMaps.Trail(50, 100, 5), WalkMaps.Once((1, Camp + 50)));
         var live = new WorldHost(simulation);
         Steps(live, 8);
         Assert.Single(live.Current.WalksThrough(Everything, 0, 256).Rows);
@@ -255,14 +259,17 @@ public class WalkViewTests(ITestOutputHelper output)
     [Fact]
     public void WatchStopsAPausedStepAndARunningFrame()
     {
-        WorldHost host = Morning();
+        // Person 1 walks for four hours. Person 2 works close by for most of the day.
+        var host = new WorldHost(WalkMaps.Simulation(WalkMaps.Trail(50, 100, 5), WalkMaps.Script(_ =>
+            [.. WalkMaps.Errands((1, Camp + 50)), new WorkOrder(2, Activities.Forage, Camp + 1, long.MaxValue)])));
+        Steps(host, 8);
         host.Watch(2);
         Assert.Equal((2UL, null), (host.Watching, host.Stop));
-        Steps(host, 2);
-        // Person 1 walked in the hour to 8. Person 2 left at 8 and moves in the next.
-        Assert.Equal((8UL, 2UL, null), (host.Current.Tick, host.Watching, host.Stop));
+        Steps(host, 6);
+        Assert.Equal((14UL, 2UL, null), (host.Current.Tick, host.Watching, host.Stop));
+        // 72 s out and 28,650 s of work end in the eighth hour.
         Assert.True(host.TryStep());
-        Assert.Equal((9UL, 2UL), (host.Stop!.Tick, host.Stop.Walk.Id));
+        Assert.Equal((15UL, 2UL), (host.Stop!.Tick, host.Stop.Walk.Id));
         Assert.Null(host.Watching);
         Assert.True(host.IsPaused);
         Assert.True(host.TryStep());
@@ -338,7 +345,7 @@ public class WalkViewTests(ITestOutputHelper output)
         Steps(host, 8);
         Assert.Equal([new(0, 25_000, 5_000), new(133, 15_000, 5_000), new(314, 5_000, 5_000), new(3_600, 5_000, 5_000)], Way());
         Steps(host, 1);
-        // Still at the wood for the last 314 s of the survey.
+        // Still at the wood for the last 314 s of the work.
         Assert.Equal(
             [new(0, 5_000, 5_000), new(314, 5_000, 5_000), new(495, 15_000, 5_000), new(628, 25_000, 5_000), new(3_600, 25_000, 5_000)], Way());
 
@@ -349,7 +356,7 @@ public class WalkViewTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>A paused host at tick 6 of a day when persons 1 and 2 go to the wood.</summary>
+    /// <summary>A paused host at tick 6 of a day when person 1 goes west and person 2 goes east.</summary>
     private static WorldHost Morning()
     {
         var host = new WorldHost(WalkMaps.Simulation(WalkMaps.Trail(1)));
@@ -385,8 +392,8 @@ public class WalkViewTests(ITestOutputHelper output)
 
     private static WorldState CrowdWorld(int side, IReadOnlyList<PointCm> positions) => WorldState.Restore(
         42, null, TerrainMap.CreateFlat(side, side), 0, 0, [], [], [], [], [new Settlement(1, 0, 0, 0)],
-        [new Household(1, 1, Goods.All.ToImmutableSortedDictionary(g => g, _ => 0L, StringComparer.Ordinal))],
+        [new Household(1, 1, Stock.Empty)],
         [.. positions.Select((at, i) => new Person(
             (ulong)i + 1, 1, "female", "alive", 200_000, 0, null, null, null, null, 1_000_000, at.XCm, at.YCm))],
-        Transport.Empty);
+        Transport.Empty, WorldEnvironment.Start(new Weather(0, 100)), Definitions.Standard);
 }
