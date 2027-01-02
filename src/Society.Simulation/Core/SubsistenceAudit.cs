@@ -61,6 +61,10 @@ internal sealed class SubsistenceAudit(WorldRecords records, IReadOnlyList<Histo
                 DailyNeed need = HouseholdNeeds.Of(day.Day, _living[household.Id], _catalogue);
                 Require((day.Totals.FoodDueMilli, day.Totals.FuelDueGrams) == (need.FoodMilli, need.FuelGrams),
                     $"household {household.Id} did not need that on day {day.Day}");
+                const int PartsPerMilli = Catalogue.PartsPerRation / 1_000;
+                long hungry = Math.Max(0, need.FoodMilli * PartsPerMilli - HouseholdNeeds.PartsIn(day.Totals.Eaten, _catalogue.Nutrition));
+                Require(day.Totals.FoodMissingMilli == (hungry + PartsPerMilli - 1) / PartsPerMilli,
+                    $"household {household.Id} did not miss that on day {day.Day}, by what it ate");
             }
         }
     }
@@ -103,6 +107,8 @@ internal sealed class SubsistenceAudit(WorldRecords records, IReadOnlyList<Histo
             Totals lifetime = household.Accounts.Lifetime;
             Require(harvested.Contains(household.Id) == lifetime.CutGrams > 0, $"household {household.Id} needs a first harvest exactly if it cut grain");
             Require(lost.GetValueOrDefault(household.Id) == lifetime.UncutLossGrams, $"the crops household {household.Id} lost do not match history");
+            CheckComplete(household, SubsistenceEvents.Food);
+            CheckComplete(household, SubsistenceEvents.Fuel);
             CheckGap(household, SubsistenceEvents.Food, household.FoodGap, open.GetValueOrDefault((household.Id, SubsistenceEvents.Food)));
             CheckGap(household, SubsistenceEvents.Fuel, household.FuelGap, open.GetValueOrDefault((household.Id, SubsistenceEvents.Fuel)));
         }
@@ -305,6 +311,34 @@ internal sealed class SubsistenceAudit(WorldRecords records, IReadOnlyList<Histo
         var from = (ShortageFacts)start!.Facts!;
         Require(facts.FirstDay == from.FirstDay && facts.ShortDays >= from.ShortDays && facts.Missing >= from.Missing && facts.Available >= facts.Due
             && entry.Tick >= start.Tick + (ulong)rules.ShortageRecoveryDays * SimulationCalendar.HoursPerDay, $"{name} does not follow from its start");
+    }
+
+    /// <summary>While every day since the first is kept, they say exactly when shortages started and ended.</summary>
+    private void CheckComplete(Household household, string need)
+    {
+        DayEntry<Totals>[] days = household.Accounts.Closed.ToArray();
+        if (days is not [{ Day: 1 }, ..])
+        {
+            return;
+        }
+
+        RecordRules rules = _catalogue.Records;
+        var expected = new List<(ulong, string)>();
+        bool isOpen = false;
+        for (int i = 0; i < days.Length; i++)
+        {
+            int Short(int span) => days[Math.Max(0, i + 1 - span)..(i + 1)].Count(d => Missing(d, need) > 0);
+            bool changes = isOpen ? i + 1 >= rules.ShortageRecoveryDays && Short(rules.ShortageRecoveryDays) == 0
+                : Short(rules.ShortageWindowDays) >= rules.ShortageStartDays;
+            if (changes)
+            {
+                expected.Add((days[i].Day * SimulationCalendar.HoursPerDay, isOpen ? SubsistenceEvents.ShortageEnded : SubsistenceEvents.ShortageStarted));
+                isOpen = !isOpen;
+            }
+        }
+
+        Require(events.Where(e => e.Facts is ShortageFacts && e.Subject.Id == household.Id && e.Reason == need)
+            .Select(e => (e.Tick, e.Kind)).SequenceEqual(expected), $"history lacks or invents a {need} shortage of household {household.Id}");
     }
 
     private void CheckGap(Household household, string need, Gap? gap, HistoryEvent? start)
