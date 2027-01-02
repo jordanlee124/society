@@ -202,6 +202,13 @@ internal static class WorldStateReader
         Transport transport = TransportReader.Read(ref reader);
         var records = new WorldRecords(seed, catalogue, terrain, settlements, households, people, environment, transport);
         TransportReader.Check(records, clock);
+        var audit = new SubsistenceAudit(records, events, definitions, clock);
+        reader.Section("environment");
+        audit.CheckEnvironment();
+        reader.Section("settlements.households");
+        audit.CheckHouseholds();
+        reader.Section("history.events");
+        audit.CheckEvents();
         reader.Section("transport");
         reader.EndObject();
         reader.End();

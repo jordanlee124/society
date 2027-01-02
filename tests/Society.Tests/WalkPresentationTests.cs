@@ -198,7 +198,7 @@ public class WalkPresentationTests
         CampRow camp = host.Current.CampsIn(All(host.Current))[0];
         InspectorText early = WalkReadout.Describe(host.Current, camp);
         Assert.Contains("07:00", early.Sentence);
-        Assert.Empty(early.Walkers);
+        Assert.DoesNotContain(early.Links, l => l.Kind == LinkKind.Person);
         Assert.True(host.Current.TryPerson(3, out PersonView? child));
         Assert.Contains("no trip", WalkReadout.Describe(child, 0).Sentence);
 
@@ -209,7 +209,10 @@ public class WalkPresentationTests
 
         InspectorText sent = WalkReadout.Describe(host.Current, camp);
         Assert.NotEqual(early.Sentence, sent.Sentence);
-        Assert.Equal([1UL], sent.Walkers.Select(w => w.Id));
+        // The camp leads to its households, and a household to its people.
+        Assert.Equal(host.Current.Founding!.Households.Select(h => h.Id), sent.Links.Where(l => l.Kind == LinkKind.Household).Select(l => l.Id));
+        Assert.True(host.Current.TryHousehold(1, out HouseholdView? home));
+        Assert.Equal(home.Members, HouseholdReadout.Describe(host.Current, home).Links.Where(l => l.Kind == LinkKind.Person).Select(l => l.Id));
 
         Assert.True(host.Current.TryPerson(1, out PersonView? person));
         WalkView walk = person.Walk!;
@@ -231,7 +234,7 @@ public class WalkPresentationTests
         {
             var view = new StubView([], []) { Dispatch = new DispatchView(7, outcome, []) };
             InspectorText text = WalkReadout.Describe(view, new CampRow(1, 0, 0, 5_000, 5_000, 4));
-            Assert.Empty(text.Walkers);
+            Assert.DoesNotContain(text.Links, l => l.Kind == LinkKind.Person);
             return text.Sentence;
         })];
         Assert.All(sentences, Assert.NotEmpty);
